@@ -378,7 +378,7 @@ fi
 
 # ================================================================
 #  URL discovery + crawl tooling (Step 13)
-#  gau · uro · gf · katana · gospider · hakrawler → ~/.local/bin
+#  gau · uro · gf · katana · gospider → ~/.local/bin
 #  waymore → ~/waymore/venv (Step 13 activates that venv)
 # ================================================================
 echo "[*] crawl/URL tools (step 13)"
@@ -387,7 +387,6 @@ CRAWL_TOOLS=(
     "gf|github.com/tomnomnom/gf@latest"
     "katana|github.com/projectdiscovery/katana/cmd/katana@latest"
     "gospider|github.com/jaeles-project/gospider@latest"
-    "hakrawler|github.com/hakluke/hakrawler@latest"
 )
 for spec in "${CRAWL_TOOLS[@]}"; do
     tool="${spec%%|*}"

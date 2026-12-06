@@ -52,7 +52,7 @@ STEP_NAMES = {
 RESUME_STEPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15]
 
 TOOL_NAMES = {
-    "swarmrecon.sh", "katana", "gospider", "waymore", "gau", "hakrawler",
+    "swarmrecon.sh", "katana", "gospider", "waymore", "gau",
     "anew", "uro", "httpx", "dnsx", "ffuf", "nmap", "masscan", "brutespray",
     "puredns", "massdns", "filter.sh", "gf-extract.sh", "wappalyzer",
     "theHarvester", "subenum", "dnmasscan", "curl",

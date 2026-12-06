@@ -1014,9 +1014,9 @@ step_subenum() {
 #    waymore (venv @ ~/waymore) -> wayurls.txt      (moved into recon/<domain>/)
 #    gau    echo $D | gau --threads 10 --subs | anew gauurls.txt
 #    merge  cat wayurls gauurls | uro | sort -u > waygauurls.txt
-#    hakrawler / katana / gospider  on https-subs.txt
+#    katana / gospider  on https-subs.txt
 #    url-tools/extracturls.sh -f gooutput     -> alivesubsurls.txt (moved up to root)
-#    final merge: cat waygauurls cleansubskatanaurls hakcrawlurls alivesubsurls
+#    final merge: cat waygauurls cleansubskatanaurls alivesubsurls
 #                 | uro > merged-crawl.txt
 #    url-tools/filter.sh (domain via stdin) -> check/ ; downstream uses only
 #    check/param-urls.txt
@@ -1030,7 +1030,7 @@ step_crawl() {
 
     # fresh run: drop previous crawl artifacts (recon.log truncates each run)
     rm -f "$OUTDIR/wayurls.txt" "$OUTDIR/gauurls.txt" "$OUTDIR/waygauurls.txt" \
-          "$OUTDIR/hakcrawlurls.txt" "$OUTDIR/cleansubskatanaurls.txt" \
+          "$OUTDIR/cleansubskatanaurls.txt" \
           "$OUTDIR/alivesubsurls.txt" "$OUTDIR/merged-crawl.txt"
     rm -rf "$OUTDIR/gooutput" "$OUTDIR/check"
 
@@ -1130,22 +1130,6 @@ step_crawl() {
     # --- inputs for the crawlers ---
     local subs="$OUTDIR/https-subs.txt"
 
-    # --- 4. cat https-subs.txt | hakrawler -subs -u -d 3 > hakcrawlurls.txt ---
-    if [ ! -s "$subs" ]; then
-        warn "https-subs.txt missing/empty (step 7) — hakrawler skipped"; skipped=$((skipped + 1))
-    elif command -v hakrawler >/dev/null 2>&1; then
-        cmd "cat https-subs.txt | hakrawler -subs -u -d 3 > hakcrawlurls.txt"
-        if cat "$subs" | hakrawler -subs -u -d 3 > "$OUTDIR/hakcrawlurls.txt" 2>>"$LOG"; then
-            local nh=0; nh=$(grep -c 'http' "$OUTDIR/hakcrawlurls.txt" 2>/dev/null || true)
-            ok "hakrawler → hakcrawlurls.txt (${nh:-0} URLs)"; ran=$((ran + 1))
-        else
-            err "hakrawler FAILED (exit=$?) — see ${LOG}"
-            rm -f "$OUTDIR/hakcrawlurls.txt"   # never merge a partial crawl
-        fi
-    else
-        warn "hakrawler not found — skipped"; skipped=$((skipped + 1))
-    fi
-
     # --- 5. cat https-subs.txt | katana -d 3 -jc -timeout 15 -c 20 | anew cleansubskatanaurls.txt ---
     if [ ! -s "$subs" ]; then
         warn "https-subs.txt missing/empty (step 7) — katana skipped"; skipped=$((skipped + 1))
@@ -1241,10 +1225,10 @@ step_crawl() {
     fi
 
     # --- 8. Merge crawled results (user's exact command) ---
-    #   cat waygauurls.txt cleansubskatanaurls.txt hakcrawlurls.txt alivesubsurls.txt | uro > merged-crawl.txt
+    #   cat waygauurls.txt cleansubskatanaurls.txt alivesubsurls.txt | uro > merged-crawl.txt
     local crawl_inputs=() crawl_missing=()
     local f
-    for f in waygauurls.txt cleansubskatanaurls.txt hakcrawlurls.txt alivesubsurls.txt; do
+    for f in waygauurls.txt cleansubskatanaurls.txt alivesubsurls.txt; do
         if [ -s "$OUTDIR/$f" ]; then
             crawl_inputs+=("$OUTDIR/$f")
         else
@@ -1255,7 +1239,7 @@ step_crawl() {
         warn "crawl merge inputs missing: ${crawl_missing[*]}"
     fi
     if [ "${#crawl_inputs[@]}" -gt 0 ]; then
-        cmd "cat waygauurls.txt cleansubskatanaurls.txt hakcrawlurls.txt alivesubsurls.txt | uro > merged-crawl.txt"
+        cmd "cat waygauurls.txt cleansubskatanaurls.txt alivesubsurls.txt | uro > merged-crawl.txt"
         if command -v uro >/dev/null 2>&1; then
             if cat "${crawl_inputs[@]}" | uro > "$OUTDIR/merged-crawl.txt"; then
                 local nmc=0; nmc=$(grep -c 'http' "$OUTDIR/merged-crawl.txt" 2>/dev/null || true)
@@ -2275,7 +2259,7 @@ printf '%s|skip|%s\n' 11 "$(date +%s)" >> "$STATE_FILE"
 run_step 12 "Public files (robots / security.txt / sitemaps)" \
     "12 · robots/sitemap" step_robots_sitemap
 
-run_step 13 "Web crawling (waymore · gau · hakrawler · katana · gospider)" \
+run_step 13 "Web crawling (waymore · gau · katana · gospider)" \
     "13 · Web crawl" step_crawl
 
 run_step 14 "High-value paths (ffuf · secrets / disclosure / juicy files)" \

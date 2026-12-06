@@ -83,7 +83,7 @@ git clone https://github.com/manojxshrestha/swarmrecon.git
 cd swarmrecon
 
 # 2. Install deps (wappalyzer + chromium, ctfr, unfurl, puredns + massdns,
-#    subenum, PD httpx + dnsx, gau/uro/gf/katana/gospider/hakrawler, waymore,
+#    subenum, PD httpx + dnsx, gau/uro/gf/katana/gospider, waymore,
 #    LinkFinder, GF patterns; installs uv when missing, then intel/OSINT tools —
 #    msftrecon · Scopify · Spoofy · cloud_enum · theHarvester)
 ./install.sh
@@ -95,7 +95,7 @@ cd swarmrecon
 > It covers `wappalyzer`, Playwright Chromium, `ctfr` (→ `~/ctfr`, own venv),
 > `puredns` + `massdns` (→ Go bin + `/usr/local/bin`), `subenum` (→ `~/subenum`,
 > runs its own `install.sh`), **ProjectDiscovery `httpx` + `dnsx`**, the Step 13
-> URL/crawl tools (`gau`, `uro`, `gf`, `katana`, `gospider`, `hakrawler`),
+> URL/crawl tools (`gau`, `uro`, `gf`, `katana`, `gospider`),
 > `waymore` (→ `~/waymore/venv`), **LinkFinder** (→ `~/LinkFinder/venv`), and **GF patterns**
 > (`./gf-scripts/sync-gf-patterns.sh` copies `gf-patterns/*.json` → `~/.gf`,
 > skips the manifest, prunes stale files).
@@ -123,7 +123,7 @@ the run continues):
 | DNS | `dig`, `nslookup`, `whois` |
 | Scanning / fuzzing | `nmap`, `ffuf` |
 | ProjectDiscovery | `httpx`, `dnsx` — set up by `./install.sh`; the PD `httpx` is installed into `~/.local/bin` and verified with `go version -m` so it shadows any `python3-httpx` CLI |
-| URL discovery | `gau`, `anew`, `uro`, `hakrawler`, `katana`, `gospider` — `gau`/`uro`/`hakrawler`/`katana`/`gospider` installed by `./install.sh`; `anew` must already be on `PATH` |
+| URL discovery | `gau`, `anew`, `uro`, `katana`, `gospider` — `gau`/`uro`/`katana`/`gospider` installed by `./install.sh`; `anew` must already be on `PATH` |
 | Classification | `gf` — binary installed by `./install.sh`; patterns **bundled** in `gf-patterns/` (125 patterns, synced to `~/.gf` by `./install.sh`) |
 | Crawling | `waymore` — `./install.sh` creates `~/waymore/venv`; manual alternative: `python3 -m venv ~/waymore/venv && ~/waymore/venv/bin/pip install waymore` (step 13 activates `~/waymore/venv`) |
 | JavaScript (Step 15) | `LinkFinder` — `./install.sh` creates `~/LinkFinder/venv` with `jsbeautifier`; override with `LINKFINDER_HOME`. Local files only. |
@@ -283,7 +283,7 @@ These are the only two parts of the playbook that are **not** run by
 | 10 | Zone transfer (AXFR) | `nslookup`, `dig axfr` per NS | `10-zone-transfer/` — `nslookup-NS.txt`, `axfr-<ns>.txt` |
 | 11 | **DIRECTORY BRUTEFORCE — MANUAL** | *not run by pipeline* | run `./bruteforce/dir-bruteforce.sh` (interactive prompts: target URL → wordlist path) → `directories/<host>/` |
 | 12 | Public files | `curl` | `12-robots-sitemap/` — `robots.txt`, `security.txt`, 7 sitemap path variants (sitemap URLs forwarded as crawl seeds) |
-| 13 | Web crawling (10 sub-steps) | merge + `waymore`, `gau`, `uro`, `anew`, `hakrawler`, `katana`, `gospider`, `dnsx`, `httpx`, `url-tools/extracturls.sh`, `url-tools/filter.sh`, `gf` | root crawl files + `gooutput/` + `check/` (+ `check/gf/`); starts by merging Step 4/8/9/12 candidates into the root lists |
+| 13 | Web crawling (9 sub-steps) | merge + `waymore`, `gau`, `uro`, `anew`, `katana`, `gospider`, `dnsx`, `httpx`, `url-tools/extracturls.sh`, `url-tools/filter.sh`, `gf` | root crawl files + `gooutput/` + `check/` (+ `check/gf/`); starts by merging Step 4/8/9/12 candidates into the root lists |
 | 14 | High-value paths | `ffuf` (auto-calibrated) — sources: `https://<domain>` + each host in `alive-domains.txt` (including the merged Step 4/8/9/12 candidates) | `14-high-value/` — `high-value-results.json` (merged), `high-value-results.txt`, `high-value-<host>.json` |
 | 15 | JavaScript collection + endpoints | `js-scripts/js-links.sh`, `js-scripts/downloadjs.py`, `js-scripts/analyzejs.py`, `js-scripts/linkfinder.sh`, `js-scripts/js-endpoints.py` | `check/livejslinks.txt`, `check/js-endpoints*.txt`, `js_files/` (files, manifest, analysis, LinkFinder), `urls/js-files*.txt` |
 
@@ -396,13 +396,12 @@ Run it standalone when you want the two lists without starting a crawl:
    `--verbose` to see per-provider errors. To repair/create only the config
    without reinstalling anything: `./install.sh --gau-config-only`.
 3. `cat wayurls.txt gauurls.txt | uro | sort -u > waygauurls.txt` (only the inputs that exist; no `uro` → `sort -u` alone) → root `waygauurls.txt`
-4. `cat https-subs.txt | hakrawler -subs -u -d 3 > hakcrawlurls.txt` → root `hakcrawlurls.txt`
-5. `cat https-subs.txt | katana -d 3 -jc -timeout 15 -c 20 | anew cleansubskatanaurls.txt` (no `anew` → plain `> cleansubskatanaurls.txt`) → root `cleansubskatanaurls.txt`. The crawl stops as soon as the file reaches **1,000,000 URLs** (`KATANA_URL_CAP=<n>` overrides it; `0` disables the cap) and the pipeline continues with gospider; `anew`'s stdout is discarded so URLs are **not** duplicated into `recon.log`
-6. `gospider -S https-subs.txt -o gooutput/ -c 10 -d 3 -t 20` → `gooutput/`
-7. `url-tools/extracturls.sh -f gooutput/ -d <domain>` (requires `dnsx` + `httpx`) → writes into `gooutput/`, then `alivesubsurls.txt` is **moved** to root
-8. `cat waygauurls.txt cleansubskatanaurls.txt hakcrawlurls.txt alivesubsurls.txt | uro > merged-crawl.txt` (missing inputs skipped with a warning; no `uro` → `sort -u`) → root **`merged-crawl.txt`**
-9. `cd recon/<domain> && echo <domain> | ../../url-tools/filter.sh` (liveness + param/API/IDOR classification; cwd must be the recon dir so its default input `merged-crawl.txt` resolves) → `check/`
-10. `cd recon/<domain> && ../../gf-scripts/gf-extract.sh check/param-urls.txt check/gf` → `check/gf/gf-*.txt`
+4. `cat https-subs.txt | katana -d 3 -jc -timeout 15 -c 20 | anew cleansubskatanaurls.txt` (no `anew` → plain `> cleansubskatanaurls.txt`) → root `cleansubskatanaurls.txt`. The crawl stops as soon as the file reaches **1,000,000 URLs** (`KATANA_URL_CAP=<n>` overrides it; `0` disables the cap) and the pipeline continues with gospider; `anew`'s stdout is discarded so URLs are **not** duplicated into `recon.log`
+5. `gospider -S https-subs.txt -o gooutput/ -c 10 -d 3 -t 20` → `gooutput/`
+6. `url-tools/extracturls.sh -f gooutput/ -d <domain>` (requires `dnsx` + `httpx`) → writes into `gooutput/`, then `alivesubsurls.txt` is **moved** to root
+7. `cat waygauurls.txt cleansubskatanaurls.txt alivesubsurls.txt | uro > merged-crawl.txt` (missing inputs skipped with a warning; no `uro` → `sort -u`) → root **`merged-crawl.txt`**
+8. `cd recon/<domain> && echo <domain> | ../../url-tools/filter.sh` (liveness + param/API/IDOR classification; cwd must be the recon dir so its default input `merged-crawl.txt` resolves) → `check/`
+9. `cd recon/<domain> && ../../gf-scripts/gf-extract.sh check/param-urls.txt check/gf` → `check/gf/gf-*.txt`
 
 ---
 
@@ -684,7 +683,7 @@ flowchart TD
         direction LR
         S11["11 · Directory bruteforce<br/>MANUAL — pipeline skip<br/>./bruteforce/dir-bruteforce.sh<br/>→ directories/&lt;host&gt;/"]:::manual --> S12["12 · Robots / sitemap<br/>curl → &lt;loc&gt; + Sitemap:<br/>→ 12-robots-sitemap/"]:::phase
         S12 --> M13["MERGE 4/8/9/12<br/>writes merged-*.txt<br/>append → root lists<br/>delete merged"]:::merge
-        M13 --> S13["13 · Web crawl<br/>waymore · gau · hakrawler<br/>katana · gospider<br/>url-tools/filter.sh + gf-extract.sh<br/>7 crawl files · check/ · gooutput/"]:::phase
+        M13 --> S13["13 · Web crawl<br/>waymore · gau · katana · gospider<br/>url-tools/filter.sh + gf-extract.sh<br/>6 crawl files · check/ · gooutput/"]:::phase
         S13 --> M14["MERGE AGAIN<br/>idempotent<br/>covers skipped 13"]:::merge
         M14 --> S14["14 · High-value<br/>ffuf secrets · admin · backups<br/>root + alive-domains.txt<br/>→ 14-high-value/"]:::phase
         S14 --> S15["15 · JavaScript<br/>livejslinks → downloadjs<br/>analyzejs · LinkFinder<br/>→ js_files/ + check/js-endpoints*.txt"]:::phase

@@ -131,6 +131,31 @@ else
     echo "[!] sudo not found — skipping system packages (nmap, ffuf, masscan)"
 fi
 
+# Source-build fallback for masscan if apt failed/missing
+if ! command -v masscan >/dev/null 2>&1 && command -v git >/dev/null 2>&1 && command -v make >/dev/null 2>&1 && command -v gcc >/dev/null 2>&1; then
+    echo "[*] installing masscan from source..."
+    MASSCAN_DIR="$HOME/masscan"
+    if [ ! -d "$MASSCAN_DIR" ]; then
+        git clone https://github.com/robertdavidgraham/masscan.git "$MASSCAN_DIR" >/dev/null 2>&1
+    fi
+    if make -C "$MASSCAN_DIR" >/dev/null 2>&1; then
+        if sudo make -C "$MASSCAN_DIR" install >/dev/null 2>&1; then
+            echo "[+] masscan: installed (source)"
+        else
+            echo "[!] masscan: make install FAILED (sudo?) — binary at $MASSCAN_DIR/bin/masscan"
+            echo "    add to PATH: export PATH=\"\$HOME/masscan/bin:\$PATH\""
+            # Try copying to user bin as fallback
+            if [ -d "$HOME/.local/bin" ]; then
+                cp "$MASSCAN_DIR/bin/masscan" "$HOME/.local/bin/masscan" 2>/dev/null && echo "[+] masscan: copied to ~/.local/bin"
+            fi
+        fi
+    else
+        echo "[!] masscan: build FAILED"
+    fi
+elif ! command -v masscan >/dev/null 2>&1; then
+    echo "[!] masscan: missing build deps (git make gcc) — manual: git clone https://github.com/robertdavidgraham/masscan && cd masscan && make && sudo make install"
+fi
+
 # Go-based fallback for ffuf (v2) if apt version is old/missing
 if ! command -v ffuf >/dev/null 2>&1 && command -v go >/dev/null 2>&1; then
     echo "[*] installing ffuf via Go..."

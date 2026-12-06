@@ -169,6 +169,14 @@ else
     fi
 fi
 
+# System dependencies for Playwright Chromium (libnspr4, libnss3, etc.)
+# This ensures the browser can actually launch — required on most Linux distros.
+if pipx run --spec playwright playwright install-deps chromium >/dev/null 2>&1; then
+    echo "[+] Playwright system deps: installed"
+else
+    echo "[!] Playwright system deps install FAILED (non-fatal) — manual: pipx run --spec playwright playwright install-deps chromium"
+fi
+
 # ================================================================
 #  ctfr — Certificate Transparency logs (Step 6)
 #  Lives in $HOME/ctfr with its own venv (system pip is PEP-668 managed,

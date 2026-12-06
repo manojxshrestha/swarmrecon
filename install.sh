@@ -200,16 +200,19 @@ else
         git clone "$CTFR_REPO" "$CTFR_DIR"
     fi
 
+    # Create venv if missing
     if [ ! -f "$CTFR_DIR/venv/bin/activate" ]; then
         echo "[*] creating venv..."
         python3 -m venv "$CTFR_DIR/venv"
+    fi
+
+    # Always install/update requirements if marker is missing (covers fresh venv + pre-existing incomplete venv)
+    if [ ! -f "$CTFR_MARKER" ]; then
         echo "[*] installing ctfr requirements into venv..."
         "$CTFR_DIR/venv/bin/pip" install --quiet -r "$CTFR_DIR/requirements.txt"
         touch "$CTFR_MARKER"
     else
-        # pre-existing venv (set up manually or by an older install) — trust it
-        echo "[+] ctfr venv: already exists — skipping requirements install"
-        touch "$CTFR_MARKER"
+        echo "[+] ctfr: already installed (${CTFR_DIR}) — skipping"
     fi
 
     if [ -f "$CTFR_DIR/ctfr.py" ]; then

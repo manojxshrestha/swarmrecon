@@ -124,11 +124,21 @@ if command -v sudo >/dev/null 2>&1; then
             echo "[+] $pkg: already installed"
         else
             echo "[*] installing $pkg..."
-            sudo apt-get install -y "$pkg" >/dev/null 2>&1 && echo "[+] $pkg: installed" || echo "[!] $pkg: install FAILED — manual: sudo apt install $pkg"
+            sudo apt-get install -y "$pkg" >/dev/null 2>&1 && echo "[+] $pkg: installed" || echo "[!] $pkg: apt install FAILED"
         fi
     done
 else
-    echo "[!] sudo not found — skipping system packages (nmap, ffuf). Install manually: apt install nmap ffuf"
+    echo "[!] sudo not found — skipping system packages (nmap, ffuf, masscan)"
+fi
+
+# Go-based fallback for ffuf (v2) if apt version is old/missing
+if ! command -v ffuf >/dev/null 2>&1 && command -v go >/dev/null 2>&1; then
+    echo "[*] installing ffuf via Go..."
+    if GOBIN="$TOOLS_BIN" GO111MODULE=on go install github.com/ffuf/ffuf/v2@latest 2>/dev/null; then
+        echo "[+] ffuf: installed (Go)"
+    else
+        echo "[!] ffuf Go install FAILED — manual: go install github.com/ffuf/ffuf/v2@latest"
+    fi
 fi
 
 # ================================================================

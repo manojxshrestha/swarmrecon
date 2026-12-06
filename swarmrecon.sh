@@ -713,6 +713,13 @@ step_vhost_ffuf() {
         local n1=0 n2=0
         n1=$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1])).get("results",[])))' "$sdir/vhost-mc-all.json" 2>/dev/null || echo "?")
         n2=$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1])).get("results",[])))' "$sdir/vhost-no403.json" 2>/dev/null || echo "?")
+
+        # Extract vhost URLs to .txt for quick reading (keep JSON for programmatic use)
+        if command -v jq >/dev/null 2>&1; then
+            jq -r '.results[].host' "$sdir/vhost-mc-all.json" 2>/dev/null | sort -u > "$sdir/vhost-mc-all.txt"
+            jq -r '.results[].host' "$sdir/vhost-no403.json" 2>/dev/null | sort -u > "$sdir/vhost-no403.txt"
+        fi
+
         ok "done in $(( $(now_s) - t0 ))s → 09-vhost/ (mc-all: ${n1}, no403: ${n2} matches)"
         note_result "ok" "9 · Vhost fuzzing" "09-vhost/ · ${n1}+${n2} matches (CL=${base_cl})"
     else

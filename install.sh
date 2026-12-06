@@ -114,12 +114,12 @@ if [ "$PREREQ" -ne 0 ]; then
 fi
 
 # ================================================================
-#  system packages (apt) — scanning/fuzzing tools
+#  system packages (apt) — nmap only
 # ================================================================
 if command -v sudo >/dev/null 2>&1; then
     echo "[*] system packages (apt)..."
     sudo apt-get update -qq >/dev/null 2>&1 || true
-    for pkg in nmap ffuf masscan; do
+    for pkg in nmap; do
         if command -v "$pkg" >/dev/null 2>&1; then
             echo "[+] $pkg: already installed"
         else
@@ -128,10 +128,10 @@ if command -v sudo >/dev/null 2>&1; then
         fi
     done
 else
-    echo "[!] sudo not found — skipping system packages (nmap, ffuf, masscan)"
+    echo "[!] sudo not found — skipping system packages (nmap)"
 fi
 
-# Source-build fallback for masscan if apt failed/missing
+# Source-build fallback for masscan
 if ! command -v masscan >/dev/null 2>&1 && command -v git >/dev/null 2>&1 && command -v make >/dev/null 2>&1 && command -v gcc >/dev/null 2>&1; then
     echo "[*] installing masscan from source..."
     MASSCAN_DIR="$HOME/masscan"

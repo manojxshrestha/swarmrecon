@@ -114,6 +114,24 @@ if [ "$PREREQ" -ne 0 ]; then
 fi
 
 # ================================================================
+#  system packages (apt) — scanning/fuzzing tools
+# ================================================================
+if command -v sudo >/dev/null 2>&1; then
+    echo "[*] system packages (apt)..."
+    sudo apt-get update -qq >/dev/null 2>&1 || true
+    for pkg in nmap ffuf masscan; do
+        if command -v "$pkg" >/dev/null 2>&1; then
+            echo "[+] $pkg: already installed"
+        else
+            echo "[*] installing $pkg..."
+            sudo apt-get install -y "$pkg" >/dev/null 2>&1 && echo "[+] $pkg: installed" || echo "[!] $pkg: install FAILED — manual: sudo apt install $pkg"
+        fi
+    done
+else
+    echo "[!] sudo not found — skipping system packages (nmap, ffuf). Install manually: apt install nmap ffuf"
+fi
+
+# ================================================================
 #  pipx — installer for wappalyzer (auto-install if missing)
 # ================================================================
 if command -v pipx >/dev/null 2>&1; then

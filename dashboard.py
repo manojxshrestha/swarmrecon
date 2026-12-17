@@ -358,7 +358,7 @@ def build_status(domain: str, outdir: Path) -> dict:
         badge, badge_class = "NO STATE", "idle"
 
     steps = []
-    for n in range(1, 15):
+    for n in range(1, 16):
         info = state.get(n, {})
         steps.append({
             "n": n,

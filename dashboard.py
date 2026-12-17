@@ -69,6 +69,18 @@ PY_TOOLS = (
 )
 
 
+def is_scanner_cmd(cmd: str) -> bool:
+    """True only for an actual swarmrecon.sh process (not a shell that merely
+    mentions the string, e.g. grep/editor/test commands)."""
+    toks = cmd.split()
+    if not toks:
+        return False
+    base = os.path.basename(toks[0])
+    if base in ("bash", "sh", "dash", "zsh", "ksh"):
+        return len(toks) > 1 and os.path.basename(toks[1]) == "swarmrecon.sh"
+    return base == "swarmrecon.sh"
+
+
 def pretty_name(cmd: str, fallback: str) -> str:
     if is_scanner_cmd(cmd):
         return "swarmrecon.sh"
@@ -763,16 +775,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 # ---------------------------------------------------------------- CLI
-def is_scanner_cmd(cmd: str) -> bool:
-    """True only for an actual swarmrecon.sh process (not a shell that merely
-    mentions the string, e.g. grep/editor/test commands)."""
-    toks = cmd.split()
-    if not toks:
-        return False
-    base = os.path.basename(toks[0])
-    if base in ("bash", "sh", "dash", "zsh", "ksh"):
-        return len(toks) > 1 and os.path.basename(toks[1]) == "swarmrecon.sh"
-    return base == "swarmrecon.sh"
 
 
 def domain_from_cmd(cmd: str) -> str | None:

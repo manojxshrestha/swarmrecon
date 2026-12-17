@@ -695,10 +695,10 @@ async function tick() {
 
     $("disk").textContent = d.disk.free_str + " free of " + d.disk.total_str +
                             " (" + d.disk.percent + "% used)";
-    const bar = $("diskbar");
-    bar.style.width = Math.min(100, d.disk.percent) + "%";
-    bar.style.background = d.disk.percent >= 90 ? "var(--red)" :
-                           d.disk.percent >= 75 ? "var(--yellow)" : "var(--green)";
+    const diskbar = $("diskbar");
+    diskbar.style.width = Math.min(100, d.disk.percent) + "%";
+    diskbar.style.background = d.disk.percent >= 90 ? "var(--red)" :
+                               d.disk.percent >= 75 ? "var(--yellow)" : "var(--green)";
     $("logmeta").textContent = "recon.log: " + d.log_size +
       (d.log_age === null ? "" : " · last write " + fmtAge(d.log_age) + " ago");
 

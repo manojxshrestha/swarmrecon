@@ -322,7 +322,7 @@ def load_manifest(input_dir: Path, explicit: Path | None) -> dict[str, str]:
                 continue
             full = (candidate.parent / rel).resolve()
             mapping[str(full)] = url
-            mapping[full.name] = url
+            mapping.setdefault(full.name, url)
     return mapping
 
 
@@ -404,6 +404,9 @@ def build_report(
     manifest_path: Path | None,
     max_hosts: int,
     exact_bare: bool,
+    host_counts: Counter | None = None,
+    host_scope: dict[str, str] | None = None,
+    host_example: dict[str, str] | None = None,
 ) -> str:
     total_hits = sum(counts.values())
     category_files = defaultdict(set)
@@ -431,23 +434,9 @@ def build_report(
             prioritized.append((PRIORITY_ORDER[hit["priority"]], category, hit))
     prioritized.sort(key=lambda item: (item[0], item[1], item[2]["file"], item[2]["line"]))
 
-    host_counts = Counter()
-    host_scope = {}
-    host_example = {}
-    for path in files:
-        rel = str(path.relative_to(input_dir))
-        try:
-            text = path.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        for line_no, line in enumerate(text.splitlines(), 1):
-            for match in ABS_URL_RE.finditer(line):
-                host = host_of(match.group(0))
-                if not host:
-                    continue
-                host_counts[host] += 1
-                host_scope[host] = classify_host(host, patterns, exact_bare)
-                host_example.setdefault(host, f"{rel}:{line_no}")
+    host_counts = Counter() if host_counts is None else host_counts
+    host_scope = {} if host_scope is None else host_scope
+    host_example = {} if host_example is None else host_example
 
     out = []
     out.append("# JavaScript Static Analysis")
@@ -620,6 +609,9 @@ def main() -> int:
     counts = Counter()
     skipped = []
     scanned = []
+    host_counts = Counter()
+    host_scope: dict[str, str] = {}
+    host_example: dict[str, str] = {}
     for path in files:
         try:
             size = path.stat().st_size
@@ -639,6 +631,14 @@ def main() -> int:
             continue
         rel = str(path.relative_to(input_dir))
         scan_file(path, rel, text, store, counts, args.max_hits)
+        for line_no, line in enumerate(text.splitlines(), 1):
+            for match in ABS_URL_RE.finditer(line):
+                host = host_of(match.group(0))
+                if not host:
+                    continue
+                host_counts[host] += 1
+                host_scope[host] = classify_host(host, patterns, args.exact_scope)
+                host_example.setdefault(host, f"{rel}:{line_no}")
         scanned.append(path)
 
     out_path = Path(args.out).expanduser().resolve() if args.out else input_dir / "analysis.md"
@@ -655,6 +655,9 @@ def main() -> int:
         manifest_path,
         args.max_hosts,
         args.exact_scope,
+        host_counts,
+        host_scope,
+        host_example,
     )
     out_path.write_text(report + "\n", encoding="utf-8")
     print(f"[analyzed] {len(scanned)} files, {sum(counts.values())} leads")

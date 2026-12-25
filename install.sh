@@ -23,20 +23,29 @@ if [ "$#" -gt 1 ]; then
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-export PATH="$HOME/go/bin:$HOME/.local/bin:$PATH"
+export PATH="/usr/local/go/bin:$HOME/go/bin:$HOME/.local/bin:$PATH"
+TOOLS_BIN="$HOME/.local/bin"
+mkdir -p "$TOOLS_BIN"
+GO_VERSION="1.27.1"
+GO_BIN_DIR="/usr/local/go/bin"
 
 echo "[*] swarmrecon — dependency setup"
 
-# ================================================================
-#  Ensure Go environment is set up correctly
-# ================================================================
-export PATH="$HOME/go/bin:$HOME/.local/bin:$PATH"
+pkg_installed() {
+    dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'install ok installed'
+}
 
-# Ensure GOPATH/bin is in PATH persistently
-if [[ ":$PATH:" != *":$HOME/go/bin:"* ]]; then
-    echo 'export PATH="$PATH:$HOME/go/bin"' >> ~/.bashrc
-    export PATH="$PATH:$HOME/go/bin"
-fi
+# Append the Go/tool PATH entries to both Bash and Zsh rc files once.
+ensure_go_path_in_rc() {
+    local rc
+    for rc in "$HOME/.bashrc" "$HOME/.zshrc"; do
+        touch "$rc"
+        if ! grep -Fq '/usr/local/go/bin' "$rc" 2>/dev/null; then
+            printf '%s\n' 'export PATH=/usr/local/go/bin:$HOME/go/bin:$PATH' >> "$rc"
+            echo "[+] PATH updated: ${rc}"
+        fi
+    done
+}
 
 # Ensure GO111MODULE=on for all Go installs
 export GO111MODULE=on
@@ -114,22 +123,79 @@ if [ "$PREREQ" -ne 0 ]; then
 fi
 
 # ================================================================
-#  system packages (apt) — nmap only
+#  system packages (apt) — nmap + build/Python/venv prerequisites
 # ================================================================
-if command -v sudo >/dev/null 2>&1; then
+APT_PACKAGES=(nmap python3.14-venv pipx make gcc)
+if command -v sudo >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
     echo "[*] system packages (apt)..."
     sudo apt-get update -qq >/dev/null 2>&1 || true
-    for pkg in nmap; do
-        if command -v "$pkg" >/dev/null 2>&1; then
+    MISSING_PKGS=()
+    for pkg in "${APT_PACKAGES[@]}"; do
+        if pkg_installed "$pkg"; then
             echo "[+] $pkg: already installed"
         else
-            echo "[*] installing $pkg..."
-            sudo apt-get install -y "$pkg" >/dev/null 2>&1 && echo "[+] $pkg: installed" || echo "[!] $pkg: apt install FAILED"
+            echo "[*] $pkg: missing — queued for apt install"
+            MISSING_PKGS+=("$pkg")
         fi
     done
+    if [ "${#MISSING_PKGS[@]}" -gt 0 ]; then
+        echo "[*] installing missing packages: ${MISSING_PKGS[*]}..."
+        if sudo apt-get install -y "${MISSING_PKGS[@]}" >/dev/null 2>&1; then
+            echo "[+] apt packages installed: ${MISSING_PKGS[*]}"
+        else
+            echo "[!] apt install FAILED for: ${MISSING_PKGS[*]}"
+        fi
+    fi
 else
-    echo "[!] sudo not found — skipping system packages (nmap)"
+    echo "[!] sudo/apt-get not found — skipping system packages (nmap python3.14-venv pipx make gcc)"
 fi
+
+# ================================================================
+#  Go — required by ffuf/puredns/unfurl/httpx/dnsx/crawl tools
+# ================================================================
+case "$(uname -m)" in
+    x86_64|amd64) GO_ARCH="amd64" ;;
+    aarch64|arm64) GO_ARCH="arm64" ;;
+    *) GO_ARCH="" ;;
+esac
+
+echo "[*] Go ${GO_VERSION}"
+if [ -x "$GO_BIN_DIR/go" ] && "$GO_BIN_DIR/go" version 2>/dev/null | grep -q "go${GO_VERSION} "; then
+    echo "[+] go: already installed ($("$GO_BIN_DIR/go" version))"
+elif ! command -v sudo >/dev/null 2>&1; then
+    echo "[!] sudo not found — cannot install Go to /usr/local/go"
+elif [ -z "$GO_ARCH" ]; then
+    echo "[!] unsupported architecture: $(uname -m) — install Go ${GO_VERSION} manually"
+else
+    GO_TARBALL_URL="https://go.dev/dl/go${GO_VERSION}.linux-${GO_ARCH}.tar.gz"
+    GO_TMP_FILE="$(mktemp)"
+    GO_DOWNLOAD_OK=0
+    echo "[*] downloading ${GO_TARBALL_URL}..."
+    if command -v wget >/dev/null 2>&1 && wget -q -O "$GO_TMP_FILE" "$GO_TARBALL_URL"; then
+        GO_DOWNLOAD_OK=1
+    elif command -v curl >/dev/null 2>&1 && curl -fsSL --retry 3 -o "$GO_TMP_FILE" "$GO_TARBALL_URL"; then
+        GO_DOWNLOAD_OK=1
+    fi
+
+    if [ "$GO_DOWNLOAD_OK" -eq 1 ]; then
+        if pkg_installed golang-go; then
+            echo "[*] removing apt golang-go to avoid conflicts..."
+            sudo apt-get remove -y golang-go >/dev/null 2>&1 || true
+        fi
+        sudo rm -rf /usr/local/go
+        if sudo tar -C /usr/local -xzf "$GO_TMP_FILE"; then
+            echo "[+] go: installed ($("$GO_BIN_DIR/go" version 2>/dev/null || printf '%s' "$GO_BIN_DIR/go"))"
+        else
+            echo "[!] go: extract FAILED — manual: sudo tar -C /usr/local -xzf go${GO_VERSION}.linux-${GO_ARCH}.tar.gz"
+        fi
+    else
+        echo "[!] go: download FAILED — manual: curl -fL -o go${GO_VERSION}.linux-${GO_ARCH}.tar.gz ${GO_TARBALL_URL}"
+    fi
+    rm -f "$GO_TMP_FILE"
+fi
+
+ensure_go_path_in_rc
+export PATH="/usr/local/go/bin:$HOME/go/bin:$HOME/.local/bin:$PATH"
 
 # Source-build fallback for masscan
 if ! command -v masscan >/dev/null 2>&1 && command -v git >/dev/null 2>&1 && command -v make >/dev/null 2>&1 && command -v gcc >/dev/null 2>&1; then
@@ -385,9 +451,6 @@ fi
 #  return 0 hosts. Keep the PD binary in ~/.local/bin, which both this script
 #  and swarmrecon.sh prepend to PATH.
 # ================================================================
-TOOLS_BIN="$HOME/.local/bin"
-mkdir -p "$TOOLS_BIN"
-
 is_pd_httpx() {  # $1 = candidate binary
     local h
     h="$("$1" -h 2>&1 || true)"

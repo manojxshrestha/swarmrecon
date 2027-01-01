@@ -13,3 +13,6 @@ portscan/05b-ports/
 .DS_Store
 *.swp
 __pycache__/
+
+# manual API testing output — target data, never push
+api-results/

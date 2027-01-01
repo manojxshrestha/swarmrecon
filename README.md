@@ -32,7 +32,7 @@
 
 ---
 
-**Quick links:** [What is this?](#what-is-this) · [Quick Install](#quick-install) · [Prerequisites](#prerequisites) · [Usage](#usage) · [Resume / restart](#resume--restart-from-a-step) · [Live dashboard](#live-dashboard) · [Manual](#manual) · [Port Discovery (after Step 5)](#port-discovery--service-brute-forcing-manual) · [Directory Bruteforce (Step 11)](#directory-bruteforce-manual) · [Vulnerability Scan (Step 16)](#vulnerability-scan-manual) · [Pipeline](#pipeline-16-steps) · [Step 15 JS](#javascript-step) · [Source merge](#source-merge) · [Engagement Flow](#engagement-flow) · [Helper scripts](#helper-scripts) · [Wordlists & patterns](#wordlists--patterns) · [Design notes](#design-notes)
+**Quick links:** [What is this?](#what-is-this) · [Quick Install](#quick-install) · [Prerequisites](#prerequisites) · [Usage](#usage) · [Resume / restart](#resume--restart-from-a-step) · [Live dashboard](#live-dashboard) · [Manual](#manual) · [Port Discovery (after Step 5)](#port-discovery--service-brute-forcing-manual) · [Directory Bruteforce (Step 11)](#directory-bruteforce-manual) · [Vulnerability Scan (Step 16)](#vulnerability-scan-manual) · [API Testing (Step 17)](#api-testing-manual) · [Pipeline](#pipeline-16-steps) · [Step 15 JS](#javascript-step) · [Source merge](#source-merge) · [Engagement Flow](#engagement-flow) · [Helper scripts](#helper-scripts) · [Wordlists & patterns](#wordlists--patterns) · [Design notes](#design-notes)
 
 ---
 
@@ -272,6 +272,7 @@ These are the only parts of the playbook that are **not** run by
 | **After Step 5** | **Port Discovery & Service Brute-Forcing** | `./portscan/portscan.sh` (auto-detect) · `./portscan/portscan.sh -d <domain>` (`dnmasscan` → `nmap -sV` → `brutespray`) | `recon/<domain>/05b-ports/` + `portscan/alive-domains.txt` | **[Open guide ↓](#port-discovery--service-brute-forcing-manual)** |
 | **Step 11** | **Directory Bruteforce** | `./bruteforce/dir-bruteforce.sh` | `directories/<host>/` | **[Open guide ↓](#directory-bruteforce-manual)** |
 | **Step 16** | **Vulnerability Scan (nuclei)** | `nuclei` + `~/nuclei-templates/dast/` | `recon/<domain>/16-vulnscan/nuclei-dast-*.txt` | **[Open guide ↓](#vulnerability-scan-manual)** |
+| **Step 17** | **API Security Testing (manual)** | `./api/api-testing.sh` (interactive or `--url`) | `api-results/<host>/` | **[Open guide ↓](#api-testing-manual)** |
 
 ---
 
@@ -295,6 +296,7 @@ These are the only parts of the playbook that are **not** run by
 | 14 | High-value paths | `ffuf` (auto-calibrated) — sources: `https://<domain>` + each host in `alive-domains.txt` (including the merged Step 4/8/9/12 candidates) | `14-high-value/` — `high-value-results.json` (merged), `high-value-results.txt`, `high-value-<host>.json` |
 | 15 | JavaScript collection + endpoints | `js-scripts/js-links.sh`, `js-scripts/downloadjs.py`, `js-scripts/analyzejs.py`, `js-scripts/linkfinder.sh`, `js-scripts/js-endpoints.py` | `check/livejslinks.txt`, `check/js-endpoints*.txt`, `js_files/` (files, manifest, analysis, LinkFinder), `urls/js-files*.txt` |
 | 16 | **VULNERABILITY SCAN — MANUAL** | *not run by pipeline* | run `nuclei` with `~/nuclei-templates/dast/` → `recon/<domain>/16-vulnscan/nuclei-dast-*.txt` |
+| 17 | **API SECURITY TESTING — MANUAL** | *not run by pipeline* | run `./api/api-testing.sh` (interactive or `--url`) → `api-results/<host>/` |
 
 > **Merge hand-off:** before Step 13 and again before Step 14, `merge/merge-sources.sh` folds the Step 4/8/9/12 candidates into `recon/<domain>/merge/merged-alive-domains.txt` and `merged-https-subs.txt`, appends them to the root `alive-domains.txt` / `https-subs.txt`, then deletes the merged files. See [Source merge for Steps 13/14](#source-merge).
 
@@ -346,6 +348,10 @@ check/crawledurls.txt
 > - **Step 16 — [Vulnerability Scan](#vulnerability-scan-manual):**
 >   `nuclei` with the DAST templates in `~/nuclei-templates/dast/`. `swarmrecon.sh`
 >   only records a *skip* row and prints the pointer.
+> - **Step 17 — [API Testing](#api-testing-manual):**
+>   `./api/api-testing.sh` (interactive or `--url`). Standalone, stdlib-only
+>   Python + bash manual API security tester covering OWASP API Top 10 plus
+>   2025–2026 focus areas. Output under `api-results/<host>/`.
 
 <a id="source-merge"></a>
 ### Source merge for Steps 13/14

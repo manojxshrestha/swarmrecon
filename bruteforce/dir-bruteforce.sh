@@ -57,11 +57,24 @@ WL_DIR="$BASE_DIR/wordlists"               # convenience dir for bare-name picks
 DIRBUST_BASE="${BASE_DIR}/directories"     # swarmrecon root -> directories/<host>/
 
 # Console logging (replicates openswarm _env.sh definitions)
-GREEN='\033[0;32m'; RED='\033[0;31m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
-log_ok()   { echo -e "${GREEN}[+]${NC} $1"; }
-log_err()  { echo -e "${RED}[-]${NC} $1" >&2; }
-log_warn() { echo -e "${YELLOW}[!]${NC} $1"; }
-log_info() { echo -e "${CYAN}[*]${NC} $1"; }
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+    C_RESET=$'\033[0m'
+    C_BOLD=$'\033[1m'
+    C_DIM=$'\033[2m'
+    C_RED=$'\033[31m'
+    C_GREEN=$'\033[32m'
+    C_YELLOW=$'\033[33m'
+    C_BLUE=$'\033[34m'
+    C_MAGENTA=$'\033[35m'
+    C_CYAN=$'\033[36m'
+else
+    C_RESET='' C_BOLD='' C_DIM=''
+    C_RED='' C_GREEN='' C_YELLOW='' C_BLUE='' C_MAGENTA='' C_CYAN=''
+fi
+log_ok()   { printf '%s[+]%s %s\n' "$C_GREEN" "$C_RESET" "$*"; }
+log_err()  { printf '%s[-]%s %s\n' "$C_RED" "$C_RESET" "$*" >&2; }
+log_warn() { printf '%s[!]%s %s\n' "$C_YELLOW" "$C_RESET" "$*"; }
+log_info() { printf '%s[*]%s %s\n' "$C_CYAN" "$C_RESET" "$*"; }
 
 # openswarm engagement-scope checking has no equivalent in swarmrecon
 # (scope.txt / scope-checker.py live only in openswarm) -> always allow.
@@ -86,26 +99,21 @@ INTERESTING_PATTERNS="/admin|/graphql|/graphiql|/swagger|/api-docs|/actuator|/ma
 
 # ── Help ──────────────────────────────────────────────────────────────────
 usage() {
-  cat <<EOF
-Usage:
-  $0                                Interactive: prompts for target URL and
-                                    wordlist number, then bruteforces
-  $0 --url <url> --wordlist <f>    Single host scan
-  $0 --plan <file> --wordlist <f>  Execute scan plan (JSON)
-
-Options (with --url / --plan):
-  --wordlist <path>     Wordlist file (repeatable, REQUIRED — no built-in lists)
-  --profile <name>      light|standard|deep (default: light; interactive mode
-                        runs the full chosen wordlist with no budget cap)
-  --ext-profile <name>  php|java|dotnet|generic (deep only)
-  --threads <n>         FFUF concurrent threads (default 500)
-  --rate <ms>           Request delay in ms (default 2 -> ~500 req/s)
-  --target <domain>     Aggregate reports into directories/<domain>/
-  --dry-run             Print plan without executing
-  --list-wordlists      List bundled wordlists and exit
-  --force               Re-scan existing results (wipe evidence first)
-  --report-only         Regenerate reports from existing evidence, no scan
-EOF
+  printf '%sUsage:%s\n' "$C_BOLD" "$C_RESET"
+  printf '  %s$0%s                                Interactive: prompts for target URL and wordlist number, then bruteforces\n' "$C_DIM" "$C_RESET"
+  printf '  %s$0 --url <url> --wordlist <f>%s    Single host scan\n' "$C_DIM" "$C_RESET"
+  printf '  %s$0 --plan <file> --wordlist <f>%s  Execute scan plan (JSON)\n' "$C_DIM" "$C_RESET"
+  printf '\n%sOptions (with --url / --plan):%s\n' "$C_BOLD" "$C_RESET"
+  printf '  %s--wordlist <path>%s     Wordlist file (repeatable, REQUIRED — no built-in lists)\n' "$C_CYAN" "$C_RESET"
+  printf '  %s--profile <name>%s      light|standard|deep (default: light; interactive mode runs the full chosen wordlist with no budget cap)\n' "$C_CYAN" "$C_RESET"
+  printf '  %s--ext-profile <name>%s  php|java|dotnet|generic (deep only)\n' "$C_CYAN" "$C_RESET"
+  printf '  %s--threads <n>%s         FFUF concurrent threads (default 500)\n' "$C_CYAN" "$C_RESET"
+  printf '  %s--rate <ms>%s           Request delay in ms (default 2 -> ~500 req/s)\n' "$C_CYAN" "$C_RESET"
+  printf '  %s--target <domain>%s     Aggregate reports into directories/<domain>/\n' "$C_CYAN" "$C_RESET"
+  printf '  %s--dry-run%s             Print plan without executing\n' "$C_CYAN" "$C_RESET"
+  printf '  %s--list-wordlists%s      List bundled wordlists and exit\n' "$C_CYAN" "$C_RESET"
+  printf '  %s--force%s               Re-scan existing results (wipe evidence first)\n' "$C_CYAN" "$C_RESET"
+  printf '  %s--report-only%s         Regenerate reports from existing evidence, no scan\n' "$C_CYAN" "$C_RESET"
   exit "${1:-0}"
 }
 
@@ -172,10 +180,10 @@ list_wordlists() {
   fi
 
   echo
-  echo "Available wordlists (${WL_DIR}):"
+  printf '%sAvailable wordlists (%s):%s\n' "$C_BOLD" "$WL_DIR" "$C_RESET"
   for f in "${WL_MENU_FILES[@]}"; do
     lines=$(wc -l < "$f" 2>/dev/null | tr -d ' ')
-    printf '  %2d) %-32s %8s lines\n' "$i" "$(basename "$f")" "${lines:-?}"
+    printf '  %s%2d)%s %-32s %8s lines\n' "$C_CYAN" "$i" "$C_RESET" "$(basename "$f")" "${lines:-?}"
     i=$((i + 1))
   done
   echo
@@ -838,10 +846,10 @@ if [ $# -eq 0 ]; then
     log_err "ffuf not found — install: go install github.com/ffuf/ffuf/v2@latest"
     exit 1
   fi
-  echo "dir-bruteforce — interactive mode"
+  printf '%sdir-bruteforce — interactive mode%s\n' "$C_BOLD" "$C_RESET"
   URL=""
   while [ -z "$URL" ]; do
-    read -rp "Target URL: " URL || { echo; log_err "stdin closed"; exit 1; }
+    read -rp "${C_CYAN}Target URL:${C_RESET} " URL || { echo; log_err "stdin closed"; exit 1; }
     [ -z "$URL" ] && echo "(URL required)"
   done
   local_wordlist=""
@@ -851,7 +859,7 @@ if [ $# -eq 0 ]; then
   fi
   wl_choice=""
   while [ -z "$local_wordlist" ]; do
-    read -rp "Wordlist number (1-${#WL_MENU_FILES[@]}, 'l'=list): " wl_choice \
+    read -rp "${C_CYAN}Wordlist number (1-${#WL_MENU_FILES[@]}, 'l'=list):${C_RESET} " wl_choice \
       || { echo; log_err "stdin closed"; exit 1; }
     case "$wl_choice" in
       l|L|list) list_wordlists; continue ;;
@@ -1027,20 +1035,20 @@ if [ "$MODE" = "url" ]; then
     [ "$est" -gt "$budget" ] && est=$budget
 
     echo ""
-    echo "=== Dry Run ==="
-    echo "Host:     $URL"
-    echo "Profile:  $PROFILE"
-    echo "Ext:      ${EXT_PROFILE:-none}"
-    echo "Threads:  $THREADS"
-    echo "Rate:     ~$((1000 / RATE_MS)) req/s (delay ${RATE_MS}ms)"
-    echo "Target:   ${TARGET_DOMAIN:-none (per-host output only)}"
-    echo "Budget:   $budget requests"
-    echo "Estimated: ~$est requests"
-    echo "Wordlists:"
+    printf '%s=== Dry Run ===%s\n' "$C_BOLD" "$C_RESET"
+    printf ' %sHost:%s        %s\n' "$C_DIM" "$C_RESET" "$URL"
+    printf ' %sProfile:%s     %s\n' "$C_DIM" "$C_RESET" "$PROFILE"
+    printf ' %sExt:%s         %s\n' "$C_DIM" "$C_RESET" "${EXT_PROFILE:-none}"
+    printf ' %sThreads:%s     %s\n' "$C_DIM" "$C_RESET" "$THREADS"
+    printf ' %sRate:%s        ~%s req/s (delay %sms)\n' "$C_DIM" "$C_RESET" "$((1000 / RATE_MS))" "$RATE_MS"
+    printf ' %sTarget:%s      %s\n' "$C_DIM" "$C_RESET" "${TARGET_DOMAIN:-none (per-host output only)}"
+    printf ' %sBudget:%s      %s requests\n' "$C_DIM" "$C_RESET" "$budget"
+    printf ' %sEstimated:%s   ~%s requests\n' "$C_DIM" "$C_RESET" "$est"
+    printf ' %sWordlists:%s\n' "$C_DIM" "$C_RESET"
     for f in "${wl_files[@]}"; do
-      echo "  - $(basename "$f") ($(wc -l < "$f" | tr -d ' ') lines)"
+      printf '   - %s (%s lines)\n' "$(basename "$f")" "$(wc -l < "$f" | tr -d ' ')"
     done
-    echo "Output:   $out_dir"
+    printf ' %sOutput:%s      %s\n' "$C_DIM" "$C_RESET" "$out_dir"
     echo ""
     exit 0
   fi

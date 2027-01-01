@@ -85,3 +85,17 @@ nuclei -l https-subs.txt -t ~/nuclei-templates/dast/cves/ -dast -c 50 -rl 100 -r
 ```bash
 nuclei -l https-subs.txt -t ~/nuclei-templates/dast/ai/ -dast -c 50 -rl 100 -retries 2 -o nuclei-dast-ai.txt
 ```
+
+## API Security Scan
+
+Scan discovered API endpoints with Nuclei DAST templates:
+
+```bash
+# Pipe live API endpoints through httpx, then Nuclei DAST vulnerability templates
+cat api-endpoints.txt | httpx -silent -mc 200,201,401,403 | nuclei -t dast/vulnerabilities/ -H "Content-Type: application/json" -rl 20 -c 5 -o api-nuclei-results.txt
+
+# Specific API exposure templates against the endpoint list
+nuclei -l api-endpoints.txt -t http/exposures/apis/ -o api-specific-scans.txt
+```
+
+Run `api-endpoints.txt` from your recon output (e.g. `recon/<domain>/api-endpoints.txt`). These are **Step 16 manual** commands — they are **not** run by `./api/api-testing.sh`.

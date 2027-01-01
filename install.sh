@@ -343,6 +343,39 @@ else
 fi
 
 # ================================================================
+#  arjun — HTTP parameter discovery (optional, used by api/api-testing.sh --arjun)
+#  Lives in $HOME/arjun with its own venv. The arjun binary is symlinked into
+#  $HOME/.local/bin (already on PATH) so shutil.which("arjun") resolves it.
+# ================================================================
+ARJUN_DIR="$HOME/arjun"
+ARJUN_VENV="$ARJUN_DIR/venv"
+ARJUN_BIN="$ARJUN_VENV/bin/arjun"
+ARJUN_LINK="$HOME/.local/bin/arjun"
+
+echo "[*] arjun → ${ARJUN_DIR}"
+if [ -x "$ARJUN_BIN" ] || command -v arjun >/dev/null 2>&1; then
+    echo "[+] arjun: already installed"
+else
+    if [ ! -d "$ARJUN_DIR" ]; then
+        mkdir -p "$ARJUN_DIR"
+    fi
+    if [ ! -f "$ARJUN_VENV/bin/activate" ]; then
+        echo "[*] creating arjun venv..."
+        python3 -m venv "$ARJUN_VENV"
+    fi
+    echo "[*] installing arjun into venv..."
+    "$ARJUN_VENV/bin/pip" install --quiet --upgrade pip >/dev/null 2>&1 || true
+    "$ARJUN_VENV/bin/pip" install --quiet arjun
+    if [ -x "$ARJUN_BIN" ]; then
+        mkdir -p "$HOME/.local/bin"
+        ln -sf "$ARJUN_BIN" "$ARJUN_LINK"
+        echo "[+] arjun: installed and linked to ${ARJUN_LINK}"
+    else
+        echo "[-] arjun binary not found at ${ARJUN_BIN} after install"
+    fi
+fi
+
+# ================================================================
 #  puredns + massdns — fast DNS bruteforce with wildcard handling
 # ================================================================
 PUREDNS_BIN="$HOME/go/bin/puredns"

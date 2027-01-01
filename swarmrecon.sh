@@ -2300,9 +2300,9 @@ run_step 15 "JavaScript collection + LinkFinder" \
 # Step 16 is manual (never resumed, but recorded so the summary stays complete).
 if [ "$START_STEP" -le 16 ]; then
     step_banner 16 "Vulnerability scan (nuclei) — MANUAL"
-    warn "NOT automated — run nuclei yourself (commands: assets/nuclei.md; README → Manual → Step 16)"
-    info "Full guide: README.md → Manual → Step 16 · commands: assets/nuclei.md"
-    note_result "skip" "16 · Vulnerability scan" "manual — nuclei; assets/nuclei.md; README → Manual"
+    warn "NOT automated — run nuclei yourself (commands: docs/nuclei.md; README → Manual → Step 16)"
+    info "Full guide: README.md → Manual → Step 16 · commands: docs/nuclei.md"
+    note_result "skip" "16 · Vulnerability scan" "manual — nuclei; docs/nuclei.md; README → Manual"
 else
     note_result "skip" "16 · Vulnerability scan" "not run — resumed at step ${START_STEP}"
 fi

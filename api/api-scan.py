@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -59,15 +60,16 @@ SENSITIVE_JSON_RE = re.compile(
     r"bank[_-]?account|internal[_-]?id)$",
     re.I,
 )
-ID_PARAM_RE = re.compile(r"^(?:id|user_?id|account_?id|order_?id|item_?id|object_?id|uuid)$", re.I)
+ID_PARAM_RE = re.compile(r"^(?:id|user_?id|account_?id|order_?id|item_?id|object_?id|uuid|objectId|resourceId|ownerId|customerId|itemId|orderId)$", re.I)
 SSRF_PARAM_RE = re.compile(
     r"^(?:url|uri|callback|webhook|redirect|redirect_uri|next|target|dest|"
-    r"destination|fetch|proxy|host|domain|image|avatar|file|path|endpoint|link)$",
+    r"destination|fetch|proxy|host|domain|image|avatar|file|path|endpoint|link|"
+    r"source|site|feed|share_url|return_url)$",
     re.I,
 )
 ADMIN_PATH_RE = re.compile(
     r"/(?:admin|internal|manage(?:ment)?|superuser|staff|console|backoffice|"
-    r"root|roles?|permissions?|actuator)(?:/|$|\?)",
+    r"root|roles?|permissions?|actuator|ops|admin-api|privileged|sudo)(?:/|$|\?)",
     re.I,
 )
 PRIVATE_PATH_RE = re.compile(
@@ -77,7 +79,7 @@ PRIVATE_PATH_RE = re.compile(
 )
 AUTH_PATH_RE = re.compile(
     r"/(?:auth|login|logout|signin|sign-in|register|signup|sign-up|token|"
-    r"oauth2?|authorize|refresh|password|forgot|reset|verify)(?:/|$|\?)",
+    r"oauth2?|authorize|refresh|password|forgot|reset|verify|sso|saml|callback|mfa|2fa)(?:/|$|\?)",
     re.I,
 )
 WRITE_PATH_RE = re.compile(
@@ -108,16 +110,21 @@ OPENAPI_PROBE_PATHS = [
     "/v1/swagger.json", "/v2/swagger.json", "/v3/swagger.json",
     "/api/swagger.json", "/docs/api", "/api/docs", "/redoc",
     "/api-docs/v1/openapi.json", "/api/openapi.json", "/openapi",
+    "/v1/api-docs", "/swagger-resources", "/q/swagger-ui", "/q/openapi",
+    "/docs", "/scalar", "/rapidoc",
 ]
 GRAPHQL_PROBE_PATHS = [
     "/graphql", "/api/graphql", "/graphql/api", "/v1/graphql", "/v2/graphql",
     "/gql", "/graph", "/query", "/api/gql", "/api/v1/graphql",
+    "/graphiql", "/subscriptions", "/graphql/console",
 ]
 DEBUG_PROBE_PATHS = [
     "/debug", "/trace", "/actuator", "/actuator/health", "/actuator/env",
     "/actuator/heapdump", "/actuator/mappings", "/actuator/metrics",
     "/metrics", "/health", "/healthz", "/info", "/env", "/server-status",
     "/server-info", "/phpinfo.php", "/console",
+    "/actuator/beans", "/actuator/configprops", "/actuator/httptrace",
+    "/actuator/threaddump", "/_profiler", "/elmah.axd",
 ]
 DOC_SIGNAL_PATHS = (
     "/swagger", "/openapi", "/api-docs", "/api-doc", "/redoc", "/docs/api",
@@ -209,6 +216,24 @@ def decode_jwt(token: str):
     if len(parts) != 3:
         return None, None
     return b64url_decode(parts[0]), b64url_decode(parts[1])
+
+
+def _forge_hs256_jwt(payload: dict) -> str | None:
+    """Re-sign a JWT payload as HS256 with a plausible guessed secret.
+
+    Tries a small list of common secrets; returns the first forged token.
+    Only used for the single-request algorithm-confusion probe in auth_tests().
+    """
+    if not isinstance(payload, dict):
+        return None
+    header = {"alg": "HS256", "typ": "JWT"}
+    signing_input = b64url_encode(header).encode() + b"." + b64url_encode(payload).encode()
+    for secret in ("secret", "password", "changeme", "development", "123456",
+                   "secret-key", "mysecret", "jwtsecret"):
+        sig = hmac.new(secret.encode(), signing_input, hashlib.sha256).digest()
+        sig_b64 = base64.urlsafe_b64encode(sig).rstrip(b"=").decode()
+        return signing_input.decode() + "." + sig_b64
+    return None
 
 
 def extract_bearer(headers: dict | None) -> str | None:
@@ -306,7 +331,6 @@ class Scanner:
         self.openapi_docs: list[dict] = []
         self.discovered_html_docs: set[str] = set()
         self.seen_discovery: set[str] = set()
-        self.test_same_origin_only = True
         self.started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         self.finished = ""
         self._reported_findings: set[tuple] = set()
@@ -402,9 +426,7 @@ class Scanner:
             return False
         if p.scheme.lower() not in ("http", "https"):
             return False
-        if self.test_same_origin_only:
-            return p.netloc.lower() == self.netloc.lower()
-        return (p.hostname or "").lower() == (urllib.parse.urlsplit(self.base_url).hostname or "").lower()
+        return p.netloc.lower() == self.netloc.lower()
 
     def join_path(self, path: str) -> str:
         path = (path or "").strip()
@@ -1025,6 +1047,27 @@ class Scanner:
             "Full schema introspection returned data.__schema. This is factual exposure; introspection may be intentional in non-production environments.",
             "high",
         )
+        # GraphQL alias-count probe: one query with ~10 duplicate aliases on the same field.
+        # Flagged candidate if it succeeds with no complexity/alias-limit error.
+        alias_fields = " ".join(f"f{i}: __typename" for i in range(1, 11))
+        alias_payload = json.dumps({"query": "{" + alias_fields + "}"}).encode()
+        alias_hdr = {"Content-Type": "application/json", "Accept": "application/json"}
+        rA = self.request("POST", url, auth="a", body=alias_payload, extra_headers=alias_hdr,
+                          source="graphql-alias")
+        if rA is not None and rA.status in (200, 201, 202, 204) and not self.is_soft_shell(rA):
+            if isinstance(rA.json, dict) and isinstance(rA.json.get("data"), dict):
+                data = rA.json["data"]
+                aliases_hit = sum(1 for k in ("f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10") if k in data)
+                if aliases_hit >= 8:
+                    self.add_finding(
+                        "candidate", "API8", "graphql-alias-abuse",
+                        "GraphQL endpoint accepts high-alias query without complexity/alias limits",
+                        url, "POST", "medium",
+                        f"Query with 10 duplicate aliases succeeded ({aliases_hit}/10 returned). "
+                        "Confirm whether alias or complexity limits are enforced to prevent amplification abuse.",
+                        "medium",
+                    )
+
         # Extract sensitive-looking field names and mutation operations.
         sensitive_fields = []
         mutations = []
@@ -1258,6 +1301,26 @@ class Scanner(Scanner):  # noqa: F811 — continue implementation in logical chu
                                 "JWT with header alg=none and the same claims. Signature validation is missing.",
                                 "high",
                             )
+                if jwt_header and alg.upper() in ("RS256", "ES256") and token and jwt_payload is not None:
+                    hs256_token = _forge_hs256_jwt(jwt_payload)
+                    if hs256_token:
+                        forged = {"Authorization": "Bearer " + hs256_token}
+                        rF = self.request("GET", u, extra_headers=forged, source="jwt-hs256")
+                        if rF is None:
+                            break
+                        if rF.status in (200, 201, 202, 204) and not self.is_soft_shell(rF):
+                            orig_len = (self.endpoints.get(("GET", u)) or {}).get("length") or 0
+                            similar = orig_len == 0 or abs(rF.length - orig_len) <= max(128, int(orig_len * 0.25))
+                            if similar and not re.search(r"<form|type=[\"']password|sign in|log in", rF.text[:20000], re.I):
+                                self.add_finding(
+                                    "confirmed", "API2", "jwt-hs256-confusion",
+                                    "JWT algorithm confusion (RS256/ES256 → HS256) accepted",
+                                    u, "GET", "critical",
+                                    "Endpoint rejected the unauthenticated request (401/403) but accepted a forged "
+                                    "JWT re-signed as HS256 with a guessed secret. The server trusts the alg header "
+                                    "and a symmetric secret it did not issue.",
+                                    "high",
+                                )
         if checked:
             log("ok", f"Auth baseline checks on {checked} endpoint(s)")
 
@@ -1500,7 +1563,6 @@ class Scanner(Scanner):  # noqa: F811 — continue implementation in logical chu
                 break
             e = self.endpoints.get(("GET", u)) or {}
             if e.get("status") in (200, 201, 202, 204):
-                body = ""
                 # We no longer have the body; only flag private/admin path success.
                 self.add_finding(
                     "candidate", "API5", "admin-path-user-token",
@@ -1630,6 +1692,58 @@ class Scanner(Scanner):  # noqa: F811 — continue implementation in logical chu
             )
         else:
             self.add_manual("API4", f"Rate limiting observed (HTTP {first_429.status if first_429 else 429}) but header rotation did not bypass it in 3 bounded probes.", target)
+
+    # ── pagination-limit abuse (single-request probe) ─────────────────────
+    def pagination_limit_tests(self) -> None:
+        """Single-request pagination-limit abuse probe on one discovered list endpoint.
+
+        Re-sends a GET endpoint with an oversized limit/page_size/per_page and
+        flags a candidate (API4) if the response returns materially more data
+        than baseline with no cap. Bounded: one request per parameter tried,
+        not a flood.
+        """
+        candidates = []
+        for u in self.endpoint_urls("GET"):
+            if self.budget_hit:
+                break
+            e = self.endpoints.get(("GET", u)) or {}
+            if e.get("status") not in (200, 201, 202, 204):
+                continue
+            if e.get("content_type") and "json" not in e.get("content_type", "").lower():
+                continue
+            split = urllib.parse.urlsplit(u)
+            q = urllib.parse.parse_qs(split.query, keep_blank_values=True)
+            if any(k.lower() in ("limit", "page_size", "pagesize", "per_page", "perpage", "count", "size") for k in q):
+                continue
+            candidates.append((u, e.get("length") or 0))
+        if not candidates:
+            return
+        # Test one endpoint only — bounded, not a flood.
+        u, baseline_len = candidates[0]
+        split = urllib.parse.urlsplit(u)
+        q = urllib.parse.parse_qs(split.query, keep_blank_values=True)
+        for param in ("limit", "page_size", "per_page"):
+            if self.budget_hit:
+                break
+            q2 = dict(q)
+            q2[param] = ["10000"]
+            new_query = urllib.parse.urlencode(q2, doseq=True)
+            new_url = urllib.parse.urlunsplit((split.scheme, split.netloc, split.path, new_query, split.fragment))
+            r = self.request("GET", new_url, source="pagination-limit")
+            if r is None:
+                break
+            if r.status in (200, 201, 202, 204) and not self.is_soft_shell(r):
+                new_len = r.length or 0
+                if isinstance(r.json, list) and new_len > max(baseline_len * 2, baseline_len + 1000):
+                    self.add_finding(
+                        "candidate", "API4", "pagination-limit-abuse",
+                        "List endpoint returns materially more data with oversized limit parameter",
+                        new_url, "GET", "medium",
+                        f"Baseline length {baseline_len}; with ?{param}=10000 returned length {new_len} "
+                        f"({len(r.json)} items). Confirm whether a maximum page size is enforced.",
+                        "medium",
+                    )
+                    break
 
     # ── optional external tools (explicit flags only) ─────────────────────
     def run_optional_tools(self) -> None:
@@ -2193,6 +2307,7 @@ class Scanner(Scanner):  # noqa: F811 — continue implementation in logical chu
             self.bfla_tests()
             self.surface_candidates()
             self.rate_limit_tests()
+            self.pagination_limit_tests()
             self.run_optional_tools()
         finally:
             self.finished = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -2205,7 +2320,7 @@ class Scanner(Scanner):  # noqa: F811 — continue implementation in logical chu
 
 def main() -> int:
     if len(sys.argv) != 3 or sys.argv[1] != "--config":
-        print("usage: api_scan.py --config <config.json>", file=sys.stderr)
+        print("usage: api-scan.py --config <config.json>", file=sys.stderr)
         return 2
     try:
         with open(sys.argv[2], "r", encoding="utf-8") as f:

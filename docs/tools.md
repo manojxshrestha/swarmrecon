@@ -126,12 +126,12 @@ These packages provide the base runtime and build environment used by
 | `js-scripts/linkfinder.sh` | Run LinkFinder against downloaded local JavaScript files | Step 15 |
 | `js-scripts/js-endpoints.py` | Resolve and normalize extracted JavaScript endpoints | Step 15 |
 | `bruteforce/dir-bruteforce.sh` | Manual interactive directory bruteforce workflow | Step 11 (manual) |
-| `api/api-testing.sh` | Manual API security testing (OWASP API Top 10 + focus areas) | Step 17 (manual, deferred) |
-| `api/api_scan.py` | Core stdlib-only API scanner used by `api-testing.sh` | Step 17 (manual, deferred) |
-| `assets/nuclei.md` | Manual nuclei command reference | Step 16 (manual) |
-| `assets/portscan.md` | Manual port discovery and service brute-forcing command reference | After Step 5 (manual) |
-| `assets/dir-bruteforce.md` | Manual directory bruteforce command reference | Step 11 (manual) |
-| `assets/api-testing.md` | Manual API security testing command reference | Step 17 (manual, deferred) |
+| `api/api-testing.sh` | Manual API security testing (OWASP API Security Top 10, 2023 edition) | Step 17 (manual, deferred) |
+| `api/api-scan.py` | Core stdlib-only API scanner used by `api-testing.sh` | Step 17 (manual, deferred) |
+| `docs/nuclei.md` | Manual nuclei command reference | Step 16 (manual) |
+| `docs/portscan.md` | Manual port discovery and service brute-forcing command reference | After Step 5 (manual) |
+| `docs/dir-bruteforce.md` | Manual directory bruteforce command reference | Step 11 (manual) |
+| `docs/api-testing.md` | Manual API security testing command reference | Step 17 (manual, deferred) |
 | `portscan/portscan.sh` | Manual post-Step-5 port discovery and service brute-forcing workflow | Manual |
 
 ## Installation and Runtime Behaviour

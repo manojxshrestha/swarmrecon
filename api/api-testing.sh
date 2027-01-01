@@ -36,7 +36,7 @@ trap on_interrupt TERM
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 BASE_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-API_SCAN_PY="$SCRIPT_DIR/api_scan.py"
+API_SCAN_PY="$SCRIPT_DIR/api-scan.py"
 API_RESULTS_BASE="$BASE_DIR/api-results"
 WL_DIR="$BASE_DIR/wordlists"
 

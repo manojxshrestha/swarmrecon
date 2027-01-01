@@ -1,6 +1,6 @@
 <h1 align="center">
   <br>
-  <img src="assets/swarmrecon.png" alt="swarmrecon" width="600">
+  <img src="docs/swarmrecon.png" alt="swarmrecon" width="600">
   <br>
   swarmrecon
   <br>
@@ -350,8 +350,8 @@ check/crawledurls.txt
 >   only records a *skip* row and prints the pointer.
 > - **Step 17 — [API Testing](#api-testing-manual):**
 >   `./api/api-testing.sh` (interactive or `--url`). Standalone, stdlib-only
->   Python + bash manual API security tester covering OWASP API Top 10 plus
->   2025–2026 focus areas. Output under `api-results/<host>/`.
+>   Python + bash manual API security tester covering OWASP API Security Top 10
+>   (2023 edition, still current). Output under `api-results/<host>/`.
 
 <a id="source-merge"></a>
 ### Source merge for Steps 13/14

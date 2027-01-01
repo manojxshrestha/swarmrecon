@@ -1,4 +1,4 @@
-# Manual API Security Testing — OWASP API Top 10 (+2025–2026 focus areas)
+# Manual API Security Testing — OWASP API Security Top 10 (2023, still current)
 
 > [!IMPORTANT]
 > **Not run by `swarmrecon.sh`.** The pipeline defers Step 17 (API testing).
@@ -245,7 +245,7 @@ Run these outside the pipeline against in-scope targets only.
 ## Nuclei API Scanning (Step 16 — manual, not in this script)
 
 Nuclei API scanning is **not** run by `./api/api-testing.sh`. Run it manually as a
-separate Step 16 pass. See `assets/nuclei.md` → **API Security Scan** for the full commands:
+separate Step 16 pass. See `docs/nuclei.md` → **API Security Scan** for the full commands:
 
 ```bash
 # Pipe live API endpoints through httpx, then Nuclei DAST vulnerability templates

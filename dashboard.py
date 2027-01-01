@@ -47,8 +47,9 @@ STEP_NAMES = {
     13: "Web crawl",
     14: "High-value paths",
     15: "JavaScript collection",
+    16: "Vulnerability scan (manual)",
 }
-# steps that participate in resume (11 is manual)
+# steps that participate in resume (11 and 16 are manual)
 RESUME_STEPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15]
 
 TOOL_NAMES = {
@@ -370,14 +371,14 @@ def build_status(domain: str, outdir: Path) -> dict:
         badge, badge_class = "NO STATE", "idle"
 
     steps = []
-    for n in range(1, 16):
+    for n in range(1, 17):
         info = state.get(n, {})
         steps.append({
             "n": n,
             "name": STEP_NAMES[n],
             "status": info.get("status", ""),
             "time": time.strftime("%H:%M:%S", time.localtime(info["epoch"])) if info.get("epoch") else "",
-            "manual": n == 11,
+            "manual": n in (11, 16),
         })
 
     files = []

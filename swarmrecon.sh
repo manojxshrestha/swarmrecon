@@ -30,7 +30,7 @@ usage() {
     printf '%sUsage:%s ./swarmrecon.sh -d <domain> [--resume | --from <n>]\n' "$C_BOLD" "$C_RESET"
     printf '  %s-d, --domain <domain>%s  target domain (required)\n' "$C_DIM" "$C_RESET"
     printf '  %s-r, --resume%s          resume at the first unfinished step\n' "$C_DIM" "$C_RESET"
-    printf '  %s-f, --from <n>%s        start at step n (1-15)\n' "$C_DIM" "$C_RESET"
+    printf '  %s-f, --from <n>%s        start at step n (1-16)\n' "$C_DIM" "$C_RESET"
     printf '  %s-h, --help%s            show this help\n' "$C_DIM" "$C_RESET"
     printf '  %sOutput:%s recon/<domain>/<NN-step>/\n' "$C_DIM" "$C_RESET"
     exit "${1:-1}"
@@ -51,8 +51,8 @@ while [ $# -gt 0 ]; do
 done
 [ -z "$DOMAIN" ] && usage 1
 
-if ! [[ "$START_STEP" =~ ^[0-9]+$ ]] || [ "$START_STEP" -lt 1 ] || [ "$START_STEP" -gt 15 ]; then
-    printf '%s[!]%s --from must be a step number between 1 and 15 (got: %s)\n' \
+if ! [[ "$START_STEP" =~ ^[0-9]+$ ]] || [ "$START_STEP" -lt 1 ] || [ "$START_STEP" -gt 16 ]; then
+    printf '%s[!]%s --from must be a step number between 1 and 16 (got: %s)\n' \
         "$C_RED" "$C_RESET" "$START_STEP" >&2
     exit 1
 fi
@@ -672,41 +672,59 @@ step_vhost_ffuf() {
     local ua="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
     # --- baseline: what does a NON-existent vhost return? ---
-    cmd "curl -sI http://${domain} -H 'Host: defnotvalid.${domain}'   (baseline Content-Length)"
-    curl -s -I -A "$ua" "http://${domain}" -H "Host: defnotvalid.${domain}" \
-        > "$sdir/vhost-baseline.txt" 2>>"$LOG" || true
-    local base_cl
-    base_cl=$(grep -i '^Content-Length:' "$sdir/vhost-baseline.txt" 2>/dev/null \
-        | head -1 | grep -oE '[0-9]+' || true)
+    # Measure the body size exactly the way ffuf will see it: same scheme,
+    # no redirect following (-L off, like ffuf), and ffuf's request fingerprint
+    # (no Accept header, Accept-Encoding: gzip; --compressed decodes the body
+    # so the size matches ffuf's decompressed length). A CDN can serve a
+    # different body/headers (often no Content-Length, chunked) per Accept
+    # header, so mirroring curl's defaults here gave a wrong/empty baseline.
+    local base_url="" base_code="" base_size="" try_url try_out
+    cmd "curl -sS --compressed -A '$ua' -H 'Accept:' -H 'Accept-Encoding: gzip' -w '%{http_code} %{size_download}' http://${domain}/ -H 'Host: defnotvalid.${domain}'   (baseline body size; https fallback)"
+    for try_url in "http://${domain}/" "https://${domain}/"; do
+        try_out=$(curl -sS --max-time 15 --compressed -A "$ua" \
+            -H 'Accept:' -H 'Accept-Encoding: gzip' \
+            -D "$sdir/vhost-baseline.txt" -o /dev/null \
+            -w '%{http_code}|%{size_download}' \
+            "$try_url" -H "Host: defnotvalid.${domain}" \
+            2>>"$LOG" || true)
+        base_code="${try_out%%|*}"
+        base_size="${try_out#*|}"
+        if [[ "$base_code" =~ ^[0-9]{3}$ ]] && [ "$base_code" != "000" ] \
+            && [[ "$base_size" =~ ^[0-9]+$ ]]; then
+            base_url="$try_url"
+            break
+        fi
+        base_code="" base_size=""
+    done
 
-    if [ -z "$base_cl" ]; then
-        err "baseline FAILED: no Content-Length from non-existent vhost — cannot set -fs"
+    if [ -z "$base_url" ] || [ -z "$base_size" ]; then
+        err "baseline FAILED: no response size from non-existent vhost — cannot set -fs"
         err "see ${sdir}/vhost-baseline.txt"
-        note_result "fail" "9 · Vhost fuzzing" "baseline: no Content-Length"
+        note_result "fail" "9 · Vhost fuzzing" "baseline: no response size"
         return 0
     fi
-    info "baseline CL=${base_cl} (defnotvalid.${domain})"
+    info "baseline status=${base_code} size=${base_size} (defnotvalid.${domain} via ${base_url})"
 
     # --- ffuf passes (absolute wordlist + -o json; browser UA avoids WAF 403) ---
     # '&&' so pass A failure aborts instead of reporting pass B alone as ok
-    cmd "ffuf -w common.txt:FUZZ -u http://${domain}/ -H 'Host: FUZZ.${domain}' -fs ${base_cl}   (2 passes: -mc all, then -fc 400,403)"
+    cmd "ffuf -w common.txt:FUZZ -u ${base_url} -H 'Host: FUZZ.${domain}' -fs ${base_size}   (2 passes: -mc all, then -fc 400,403)"
     echo
     echo "━━━ Vhost Fuzzing Pass A: -mc all (all status codes except baseline)"
-    echo "━━━ Command: ffuf -w ${wl}:FUZZ -u http://${domain}/ -H 'Host: FUZZ.${domain}' -H 'User-Agent: ${ua}' -fs ${base_cl} -fc 400 -mc all -rate 20 -t 50"
+    echo "━━━ Command: ffuf -w ${wl}:FUZZ -u ${base_url} -H 'Host: FUZZ.${domain}' -H 'User-Agent: ${ua}' -fs ${base_size} -fc 400 -mc all -rate 20 -t 50"
     echo
     if {
         # pass A: all status codes except baseline size/invalid Host
-        ffuf -w "${wl}:FUZZ" -u "http://${domain}/" -H "Host: FUZZ.${domain}" \
-            -H "User-Agent: ${ua}" -fs "$base_cl" -fc 400 -mc all \
+        ffuf -w "${wl}:FUZZ" -u "$base_url" -H "Host: FUZZ.${domain}" \
+            -H "User-Agent: ${ua}" -fs "$base_size" -fc 400 -mc all \
             -rate 20 -t 50 \
             -of json -o "$sdir/vhost-mc-all.json" \
         && echo
         echo "━━━ Vhost Fuzzing Pass B: -fc 400,403 (exclude 400/403)"
-        echo "━━━ Command: ffuf -w ${wl}:FUZZ -u http://${domain}/ -H 'Host: FUZZ.${domain}' -H 'User-Agent: ${ua}' -fs ${base_cl} -fc 400,403 -rate 20 -t 50"
+        echo "━━━ Command: ffuf -w ${wl}:FUZZ -u ${base_url} -H 'Host: FUZZ.${domain}' -H 'User-Agent: ${ua}' -fs ${base_size} -fc 400,403 -rate 20 -t 50"
         echo
         # pass B: exclude 400/403
-        ffuf -w "${wl}:FUZZ" -u "http://${domain}/" -H "Host: FUZZ.${domain}" \
-            -H "User-Agent: ${ua}" -fs "$base_cl" -fc 400,403 \
+        ffuf -w "${wl}:FUZZ" -u "$base_url" -H "Host: FUZZ.${domain}" \
+            -H "User-Agent: ${ua}" -fs "$base_size" -fc 400,403 \
             -rate 20 -t 50 \
             -of json -o "$sdir/vhost-no403.json"
     } >>"$LOG" 2>&1; then
@@ -721,7 +739,7 @@ step_vhost_ffuf() {
         fi
 
         ok "done in $(( $(now_s) - t0 ))s → 09-vhost/ (mc-all: ${n1}, no403: ${n2} matches)"
-        note_result "ok" "9 · Vhost fuzzing" "09-vhost/ · ${n1}+${n2} matches (CL=${base_cl})"
+        note_result "ok" "9 · Vhost fuzzing" "09-vhost/ · ${n1}+${n2} matches (size=${base_size})"
     else
         err "FAILED (exit=$?) — see ${LOG}"
         note_result "fail" "9 · Vhost fuzzing" "failed — see recon.log"
@@ -1358,6 +1376,9 @@ step_highvalue() {
     local sdir_rel="$OUTDIR/14-high-value"
     mkdir -p "$sdir_rel"
     local sdir; sdir="$(cd "$sdir_rel" && pwd)"
+    # fresh merged outputs: never let last run's merged file mask a failed run
+    # (per-host JSONs are intentionally kept below for resume).
+    rm -f "$sdir/high-value-results.json" "$sdir/high-value-results.txt"
 local wl="$WL_DIR/high-value-paths.txt"
     local targets=("https://${DOMAIN}")
 
@@ -2078,8 +2099,8 @@ step_osint() {
 # The last line for a step wins. At the start of a run every step that is about
 # to execute is marked "pending", so an interruption always resolves to the
 # right step even when old artifacts from a previous run are still on disk.
-# --resume starts at the first step whose status is not "ok" (11 is manual and
-# always skipped). If the state file is missing (an interrupted run from an
+# --resume starts at the first step whose status is not "ok" (11 and 16 are
+# manual and always skipped). If the state file is missing (an interrupted run from an
 # older version), the same decision is made from the step artifacts instead.
 STATE_FILE="$OUTDIR/.swarmrecon-state"
 
@@ -2100,7 +2121,7 @@ _prune_state_before() {  # $1=step → forget everything recorded for >= step
 
 _set_pending_steps() {  # $1=first step → mark it and every later step pending
     local n
-    local steps=(1 2 3 4 5 6 7 8 9 10 12 13 14)   # 11 is manual
+    local steps=(1 2 3 4 5 6 7 8 9 10 12 13 14 15)   # 11 and 16 are manual
     for n in "${steps[@]}"; do
         [ "$n" -ge "$1" ] || continue
         printf '%s|pending|%s\n' "$n" "$(date +%s)" >> "$STATE_FILE"
@@ -2127,13 +2148,14 @@ _step_artifact_done() {  # $1=step → true when that step's outputs exist
         12) compgen -G "$OUTDIR/12-robots-sitemap/*" >/dev/null ;;
         13) [ -s "$OUTDIR/merged-crawl.txt" ] && [ -d "$OUTDIR/check" ] ;;
         14) [ -s "$OUTDIR/14-high-value/high-value-results.json" ] ;;
+        15) [ -s "$OUTDIR/urls/js_files.txt" ] ;;
         *)  return 1 ;;
     esac
 }
 
 _detect_start_step() {  # prints the first unfinished step, or 0 if all done
     local n st
-    local steps=(1 2 3 4 5 6 7 8 9 10 12 13 14)   # 11 is manual
+    local steps=(1 2 3 4 5 6 7 8 9 10 12 13 14 15)   # 11 and 16 are manual
     for n in "${steps[@]}"; do
         st="$(_state_status "$n")"
         if [ -n "$st" ]; then
@@ -2274,6 +2296,17 @@ run_step 14 "High-value paths (ffuf · secrets / disclosure / juicy files)" \
 
 run_step 15 "JavaScript collection + LinkFinder" \
     "15 · JavaScript" step_js
+
+# Step 16 is manual (never resumed, but recorded so the summary stays complete).
+if [ "$START_STEP" -le 16 ]; then
+    step_banner 16 "Vulnerability scan (nuclei) — MANUAL"
+    warn "NOT automated — run nuclei yourself (commands: assets/nuclei.md; README → Manual → Step 16)"
+    info "Full guide: README.md → Manual → Step 16 · commands: assets/nuclei.md"
+    note_result "skip" "16 · Vulnerability scan" "manual — nuclei; assets/nuclei.md; README → Manual"
+else
+    note_result "skip" "16 · Vulnerability scan" "not run — resumed at step ${START_STEP}"
+fi
+printf '%s|skip|%s\n' 16 "$(date +%s)" >> "$STATE_FILE"
 
 # ---------------------------------------------------------------
 # Step N (TODO): add next recon steps here following the same shape:

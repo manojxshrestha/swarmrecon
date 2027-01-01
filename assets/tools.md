@@ -1,7 +1,7 @@
 # Tools Used by swarmrecon
 
 `swarmrecon` combines system utilities, Python packages, Go binaries, and
-purpose-built helper scripts to run its 15-step reconnaissance pipeline.
+purpose-built helper scripts to run its 16-step reconnaissance pipeline.
 Missing tools are handled fail-soft: the affected step is skipped or marked
 failed in the summary while the rest of the pipeline continues.
 
@@ -59,6 +59,8 @@ These packages provide the base runtime and build environment used by
 | Nmap | Port scanning and service/version detection | Step 5 |
 | Masscan | High-speed port scanning | Manual port-discovery workflow |
 | FFUF | Vhost and high-value path/content fuzzing | Steps 9, 14 |
+| Nuclei | DAST, CVE, and AI vulnerability scanning (manual) | Step 16 (manual) |
+| nuclei-templates | DAST/CVE/AI template set in `~/nuclei-templates/dast/` | Step 16 (manual) |
 
 > **httpx note:** `swarmrecon.sh` detects the ProjectDiscovery Go binary and
 > prefers it over an unrelated `python3-httpx` CLI that may be installed by pip.
@@ -124,6 +126,7 @@ These packages provide the base runtime and build environment used by
 | `js-scripts/linkfinder.sh` | Run LinkFinder against downloaded local JavaScript files | Step 15 |
 | `js-scripts/js-endpoints.py` | Resolve and normalize extracted JavaScript endpoints | Step 15 |
 | `bruteforce/dir-bruteforce.sh` | Manual interactive directory bruteforce workflow | Step 11 (manual) |
+| `assets/nuclei.md` | Manual nuclei command reference | Step 16 (manual) |
 | `portscan/portscan.sh` | Manual post-Step-5 port discovery and service brute-forcing workflow | Manual |
 
 ## Installation and Runtime Behaviour
@@ -134,5 +137,5 @@ These packages provide the base runtime and build environment used by
   tools use isolated environments or `pipx`.
 - `swarmrecon.sh` records skipped or failed steps in the final summary instead
   of aborting the whole scan when a tool is unavailable.
-- Step 11 (directory bruteforce) is intentionally manual and is not executed by
-  the pipeline.
+- Step 11 (directory bruteforce) and Step 16 (vulnerability scan) are
+  intentionally manual and are not executed by the pipeline.

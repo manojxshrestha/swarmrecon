@@ -6,11 +6,11 @@
   <br>
 </h1>
 
-<h4 align="center">Single-command web recon — CT · DNS · nmap · bruteforce · vhosts · crawling · JS endpoints · filtering — in one 15-step script</h4>
+<h4 align="center">Single-command web recon — CT · DNS · nmap · bruteforce · vhosts · crawling · JS endpoints · filtering — in one 16-step script</h4>
 
 <p align="center">
   <img src="https://img.shields.io/badge/bash-5.x-4EAA25" alt="Bash 5.x">
-  <img src="https://img.shields.io/badge/steps-15-blue" alt="15 Steps">
+  <img src="https://img.shields.io/badge/steps-16-blue" alt="16 Steps">
   <img src="https://img.shields.io/badge/tools-20%2B-orange" alt="20+ Tools">
   <img src="https://img.shields.io/badge/fail--soft-never%20aborts-success" alt="Fail-Soft">
   <img src="https://img.shields.io/badge/wordlists-bundled-lightgrey" alt="Bundled Wordlists">
@@ -19,7 +19,7 @@
 
 <p align="center">
   <b>swarmrecon</b> runs your entire recon playbook as one command —
-  <code>./swarmrecon.sh -d target.com</code> — across <b>15 steps</b> and <b>20+ tools</b>,
+  <code>./swarmrecon.sh -d target.com</code> — across <b>16 steps</b> and <b>20+ tools</b>,
   writing everything into a fixed <code>recon/&lt;domain&gt;/</code> tree:
   per-step raw output plus <b>final consumable files at the root</b>
   (<code>https-subs.txt</code> · <code>alive-domains.txt</code> · <code>merged-crawl.txt</code> ·
@@ -32,12 +32,12 @@
 
 ---
 
-**Quick links:** [What is this?](#what-is-this) · [Quick Install](#quick-install) · [Usage](#usage) · [Resume](#resume--restart-from-a-step) · [Live dashboard](#live-dashboard) · [Manual](#manual) · [Manual: after Step 5](#port-discovery--service-brute-forcing-manual) · [Manual: Step 11](#directory-bruteforce-manual) · [Pipeline](#pipeline-15-steps) · [Step 15 JS](#javascript-step) · [Source merge](#source-merge) · [Engagement Flow](#engagement-flow) · [Wordlists & patterns](#wordlists--patterns) · [Design notes](#design-notes)
+**Quick links:** [What is this?](#what-is-this) · [Quick Install](#quick-install) · [Usage](#usage) · [Resume](#resume--restart-from-a-step) · [Live dashboard](#live-dashboard) · [Manual](#manual) · [Manual: after Step 5](#port-discovery--service-brute-forcing-manual) · [Manual: Step 11](#directory-bruteforce-manual) · [Manual: Step 16](#vulnerability-scan-manual) · [Pipeline](#pipeline-16-steps) · [Step 15 JS](#javascript-step) · [Source merge](#source-merge) · [Engagement Flow](#engagement-flow) · [Wordlists & patterns](#wordlists--patterns) · [Design notes](#design-notes)
 
 ---
 
 > [!IMPORTANT]
-> **Two workflows are manual — `swarmrecon.sh` does not run them:**
+> **Three workflows are manual — `swarmrecon.sh` does not run them:**
 >
 > - **Port Discovery & Service Brute-Forcing** — optional extension **after Step 5**
 >   (`masscan` / `dnmasscan` → `nmap -sV` → `brutespray`).
@@ -45,6 +45,9 @@
 > - **Step 11 — Directory Bruteforce** — the pipeline only records a *skip* row;
 >   run `./bruteforce/dir-bruteforce.sh` yourself.
 >   **[Jump to the guide ↓](#directory-bruteforce-manual)**
+> - **Step 16 — Vulnerability Scan** — the pipeline only records a *skip* row;
+>   run `nuclei` using [`assets/nuclei.md`](assets/nuclei.md).
+>   **[Jump to the guide ↓](#vulnerability-scan-manual)**
 
 ---
 
@@ -127,6 +130,7 @@ the run continues):
 | Classification | `gf` — binary installed by `./install.sh`; patterns **bundled** in `gf-patterns/` (125 patterns, synced to `~/.gf` by `./install.sh`) |
 | Crawling | `waymore` — `./install.sh` creates `~/waymore/venv`; manual alternative: `python3 -m venv ~/waymore/venv && ~/waymore/venv/bin/pip install waymore` (step 13 activates `~/waymore/venv`) |
 | JavaScript (Step 15) | `LinkFinder` — `./install.sh` creates `~/LinkFinder/venv` with `jsbeautifier`; override with `LINKFINDER_HOME`. Local files only. |
+| Vulnerability scan (Step 16, manual) | `nuclei` + `~/nuclei-templates/dast/` — never auto-run; DAST command reference in [`assets/nuclei.md`](assets/nuclei.md). |
 | Intel / OSINT (steps 3-4) | `theHarvester`, `msftrecon`, `Scopify`, `Spoofy`, `cloud_enum` — set up by `./install.sh` (installs `uv` when missing) |
 
 ---
@@ -141,7 +145,7 @@ the run continues):
 |------|---------|
 | `-d, --domain <domain>` | target domain (required) |
 | `-r, --resume` | resume at the first unfinished step |
-| `-f, --from <n>` | start at step `n` (1–15) |
+| `-f, --from <n>` | start at step `n` (1–16) |
 | `-h, --help` | usage |
 
 Notes:
@@ -161,6 +165,9 @@ Notes:
 - **Manual Step 11:** directory bruteforce is not automated — the pipeline
   records a *skip* row; run `./bruteforce/dir-bruteforce.sh` yourself
   (see [Directory Bruteforce](#directory-bruteforce-manual)).
+- **Manual Step 16:** vulnerability scanning is not automated — the pipeline
+  records a *skip* row; run `nuclei` yourself using
+  [`assets/nuclei.md`](assets/nuclei.md) (see [Vulnerability Scan](#vulnerability-scan-manual)).
 - **Step 15 sends HTTP requests** for the scope-filtered JS URLs; set
   `SWARMRECON_JS=0` to skip it. See [Step 15](#javascript-step).
 
@@ -192,8 +199,8 @@ How `--resume` decides:
    running anything.
 
 Steps before the start point are left untouched and appear in the summary as
-`− not run — resumed at step N`. Step 11 is manual and always recorded as
-`skip`.
+`− not run — resumed at step N`. Steps 11 and 16 are manual and always recorded
+as `skip`.
 
 `--from <n>` is an explicit override: it skips the detection and starts at `n`
 (handy to re-run a single step, e.g. `--from 14`). It cannot be combined with
@@ -229,7 +236,7 @@ time (also on a run that is already in progress). The page refreshes every 2 s:
 - **the command currently running** (`step N · …`, from `.swarmrecon-cmd`) plus
   how long it has been running
 - run state (running / stopped / complete) and current step
-- all 15 steps with `ok` / `skip` / `fail` / `pending` and timestamps
+- all 16 steps with `ok` / `skip` / `fail` / `pending` and timestamps
 - running tools with PID, RSS and elapsed time (`katana`, `gospider`,
   `waymore`, `nmap`, …)
 - artifact sizes, line counts and last-write age (katana URLs, merged crawl,
@@ -254,20 +261,21 @@ can reach the port — keep the default unless you know you need it.
 <a id="manual"></a>
 ## Manual
 
-`swarmrecon.sh` runs steps 1–15 automatically, with **two deliberate manual
-branches**. It never executes either one for you.
+`swarmrecon.sh` covers steps 1–16, with **three deliberate manual branches**.
+It never executes any of them for you.
 
-These are the only two parts of the playbook that are **not** run by
-`swarmrecon.sh`. Both are deliberate manual decisions.
+These are the only parts of the playbook that are **not** run by
+`swarmrecon.sh`. All are deliberate manual decisions.
 
 | When | Manual workflow | Command / chain | Output | Guide |
 |---|---|---|---|---|
 | **After Step 5** | **Port Discovery & Service Brute-Forcing** | `./portscan/portscan.sh` (auto-detect) · `./portscan/portscan.sh -d <domain>` (`dnmasscan` → `nmap -sV` → `brutespray`) | `recon/<domain>/05b-ports/` + `portscan/alive-domains.txt` | **[Open guide ↓](#port-discovery--service-brute-forcing-manual)** |
 | **Step 11** | **Directory Bruteforce** | `./bruteforce/dir-bruteforce.sh` | `directories/<host>/` | **[Open guide ↓](#directory-bruteforce-manual)** |
+| **Step 16** | **Vulnerability Scan (nuclei)** | Nuclei DAST commands in [`assets/nuclei.md`](assets/nuclei.md) | `recon/<domain>/16-vulnscan/nuclei-dast-*.txt` | **[Open guide ↓](#vulnerability-scan-manual)** |
 
 ---
 
-## Pipeline (15 steps)
+## Pipeline (16 steps)
 
 | # | Step | Tool(s) | Output |
 |---|------|---------|--------|
@@ -286,6 +294,7 @@ These are the only two parts of the playbook that are **not** run by
 | 13 | Web crawling (9 sub-steps) | merge + `waymore`, `gau`, `uro`, `anew`, `katana`, `gospider`, `dnsx`, `httpx`, `url-tools/extracturls.sh`, `url-tools/filter.sh`, `gf` | root crawl files + `gooutput/` + `check/` (+ `check/gf/`); starts by merging Step 4/8/9/12 candidates into the root lists |
 | 14 | High-value paths | `ffuf` (auto-calibrated) — sources: `https://<domain>` + each host in `alive-domains.txt` (including the merged Step 4/8/9/12 candidates) | `14-high-value/` — `high-value-results.json` (merged), `high-value-results.txt`, `high-value-<host>.json` |
 | 15 | JavaScript collection + endpoints | `js-scripts/js-links.sh`, `js-scripts/downloadjs.py`, `js-scripts/analyzejs.py`, `js-scripts/linkfinder.sh`, `js-scripts/js-endpoints.py` | `check/livejslinks.txt`, `check/js-endpoints*.txt`, `js_files/` (files, manifest, analysis, LinkFinder), `urls/js-files*.txt` |
+| 16 | **VULNERABILITY SCAN — MANUAL** | *not run by pipeline* | run `nuclei` using [`assets/nuclei.md`](assets/nuclei.md) → `recon/<domain>/16-vulnscan/nuclei-dast-*.txt` |
 
 > **Merge hand-off:** before Step 13 and again before Step 14, `merge/merge-sources.sh` folds the Step 4/8/9/12 candidates into `recon/<domain>/merge/merged-alive-domains.txt` and `merged-https-subs.txt`, appends them to the root `alive-domains.txt` / `https-subs.txt`, then deletes the merged files. See [Source merge for Steps 13/14](#source-merge).
 
@@ -334,6 +343,9 @@ check/crawledurls.txt
 > - **Step 11 — [Directory Bruteforce](#directory-bruteforce-manual):**
 >   `./bruteforce/dir-bruteforce.sh`. `swarmrecon.sh` only records a *skip* row and prints
 >   the pointer.
+> - **Step 16 — [Vulnerability Scan](#vulnerability-scan-manual):**
+>   `nuclei` using [`assets/nuclei.md`](assets/nuclei.md). `swarmrecon.sh` only records a
+>   *skip* row and prints the pointer.
 
 <a id="source-merge"></a>
 ### Source merge for Steps 13/14
@@ -634,11 +646,125 @@ directories/
 | `--report-only` | re-run the classifier on existing evidence — no ffuf, no `--wordlist` needed |
 | `--fresh-aggregate` | truncate the `--target` aggregate files once before a batch |
 
+<a id="vulnerability-scan-manual"></a>
+## Vulnerability Scan — MANUAL (Step 16)
+
+> [!IMPORTANT]
+> **Not run by `swarmrecon.sh`.** The pipeline records a *skip* row for Step 16.
+> Run `nuclei` yourself when you want active vulnerability scanning.
+
+Step 16 hands off to ProjectDiscovery [`nuclei`](https://github.com/projectdiscovery/nuclei)
+with the DAST templates in `~/nuclei-templates/dast/`. The formatted command
+reference lives in [`assets/nuclei.md`](assets/nuclei.md) (**Nuclei DAST Commands**).
+`nuclei` is **not** installed by `./install.sh` — make sure the binary is on
+`PATH` and templates are synced (`nuclei -update-templates`). This is an active
+scan; confirm scope and authorization before running it.
+
+The commands below assume you run from `recon/<domain>/`, so Step 13's list
+files under `check/gf/` and the root `https-subs.txt` resolve directly. Outputs
+go to `16-vulnscan/`.
+
+```bash
+cd recon/<domain>
+mkdir -p 16-vulnscan
+```
+
+### CRLF Injection
+
+```bash
+nuclei -l check/gf/gf-crlf.txt -t ~/nuclei-templates/dast/vulnerabilities/crlf/ -dast -c 50 -rl 100 -retries 2 -o 16-vulnscan/nuclei-dast-crlf.txt
+```
+
+### Client-Side Template Injection (CSTI)
+
+```bash
+nuclei -l check/gf/gf-injection.txt -t ~/nuclei-templates/dast/vulnerabilities/csti/ -dast -headless -c 50 -rl 100 -retries 2 -o 16-vulnscan/nuclei-dast-csti.txt
+```
+
+### General Injection
+
+```bash
+nuclei -l check/gf/gf-injection.txt -t ~/nuclei-templates/dast/vulnerabilities/injection/ -dast -c 50 -rl 100 -retries 2 -o 16-vulnscan/nuclei-dast-injection.txt
+```
+
+### Local File Inclusion (LFI)
+
+```bash
+nuclei -l check/gf/gf-lfi.txt -t ~/nuclei-templates/dast/vulnerabilities/lfi/ -dast -c 50 -rl 100 -retries 2 -o 16-vulnscan/nuclei-dast-lfi.txt
+```
+
+### Open Redirect
+
+```bash
+nuclei -l check/gf/gf-redirect.txt -t ~/nuclei-templates/dast/vulnerabilities/redirect/ -dast -c 50 -rl 100 -retries 2 -o 16-vulnscan/nuclei-dast-redirect.txt
+```
+
+### Remote File Inclusion (RFI)
+
+```bash
+nuclei -l check/gf/gf-rfi.txt -t ~/nuclei-templates/dast/vulnerabilities/rfi/ -dast -c 50 -rl 100 -retries 2 -o 16-vulnscan/nuclei-dast-rfi.txt
+```
+
+### SQL Injection (SQLi)
+
+```bash
+nuclei -l check/gf/gf-sqli.txt -t ~/nuclei-templates/dast/vulnerabilities/sqli/ -dast -c 50 -rl 100 -retries 2 -o 16-vulnscan/nuclei-dast-sqli.txt
+```
+
+### Server-Side Request Forgery (SSRF)
+
+```bash
+nuclei -l check/gf/gf-ssrf.txt -t ~/nuclei-templates/dast/vulnerabilities/ssrf/ -dast -c 50 -rl 100 -retries 2 -o 16-vulnscan/nuclei-dast-ssrf.txt
+```
+
+### Server-Side Template Injection (SSTI)
+
+```bash
+nuclei -l check/gf/gf-ssti.txt -t ~/nuclei-templates/dast/vulnerabilities/ssti/ -dast -c 50 -rl 100 -retries 2 -o 16-vulnscan/nuclei-dast-ssti.txt
+```
+
+### Cross-Site Scripting (XSS)
+
+```bash
+nuclei -l check/gf/gf-injection.txt -t ~/nuclei-templates/dast/vulnerabilities/xss/ -dast -c 50 -rl 100 -retries 2 -o 16-vulnscan/nuclei-dast-xss.txt
+```
+
+### XML External Entity (XXE)
+
+```bash
+nuclei -l check/gf/gf-injection.txt -t ~/nuclei-templates/dast/vulnerabilities/xxe/ -dast -c 50 -rl 100 -retries 2 -o 16-vulnscan/nuclei-dast-xxe.txt
+```
+
+### Command Injection (CMDI)
+
+```bash
+nuclei -l https-subs.txt -t ~/nuclei-templates/dast/vulnerabilities/cmdi/ -dast -c 50 -rl 100 -retries 2 -o 16-vulnscan/nuclei-dast-cmdi.txt
+```
+
+### CVE Scan
+
+```bash
+nuclei -l https-subs.txt -t ~/nuclei-templates/dast/cves/ -dast -c 50 -rl 100 -retries 2 -o 16-vulnscan/nuclei-dast-cves.txt
+```
+
+### AI Security Scan
+
+```bash
+nuclei -l https-subs.txt -t ~/nuclei-templates/dast/ai/ -dast -c 50 -rl 100 -retries 2 -o 16-vulnscan/nuclei-dast-ai.txt
+```
+
+- `gf-*.txt` inputs come from Step 13's `gf-extract.sh` (`check/gf/`); skip a
+  class if its list is missing or empty.
+- `https-subs.txt` is the root live-host list written by Steps 6/7.
+- [`assets/nuclei.md`](assets/nuclei.md) is the standalone DAST command reference
+  and assumes `gf-*.txt` / `https-subs.txt` in the current directory; the
+  commands above only adjust those paths to the pipeline layout.
+
 ---
 
 ## Engagement Flow
 
-Every `swarmrecon.sh` run walks the same 15-step pipeline into `recon/<domain>/`,
+Every `swarmrecon.sh` run walks the same 16-step pipeline into `recon/<domain>/`,
 and every raw tool line lands in `recon.log`. The flow is fail-soft by design:
 each step reports **ok / skip / fail** into the summary table instead of stopping
 the run, so the script always finishes and exits `0`. Numbered dirs hold raw
@@ -647,11 +773,14 @@ discovery → service brute-forcing exists only as a deliberate manual extension
 (see [the guide](#port-discovery--service-brute-forcing-manual)); step 11
 (directory bruteforce) is likewise never run — it always records a *skip* row
 and hands off to `./bruteforce/dir-bruteforce.sh`
-(see [Directory Bruteforce](#directory-bruteforce-manual)).
+(see [Directory Bruteforce](#directory-bruteforce-manual)); step 16
+(vulnerability scan) is never run either — it records a *skip* row and hands off
+to `nuclei` using [`assets/nuclei.md`](assets/nuclei.md)
+(see [Vulnerability Scan](#vulnerability-scan-manual)).
 
 The diagram groups the pipeline into three phases — **discovery (1–5)**,
-**surface (6–10)**, and **content/delivery (11–15)** — so the manual branches,
-merge points, and final artifacts stay readable.
+**surface (6–10)**, and **content/delivery/validation (11–16)** — so the manual
+branches, merge points, and final artifacts stay readable.
 
 ```mermaid
 flowchart TD
@@ -679,21 +808,21 @@ flowchart TD
         S9 --> S10["10 · Zone transfer<br/>AXFR per NS<br/>→ 10-zone-transfer/"]:::phase
     end
 
-    subgraph P3["11–15 · CONTENT + DELIVERY"]
+    subgraph P3["11–16 · CONTENT + DELIVERY"]
         direction LR
         S11["11 · Directory bruteforce<br/>MANUAL — pipeline skip<br/>./bruteforce/dir-bruteforce.sh<br/>→ directories/&lt;host&gt;/"]:::manual --> S12["12 · Robots / sitemap<br/>curl → &lt;loc&gt; + Sitemap:<br/>→ 12-robots-sitemap/"]:::phase
         S12 --> M13["MERGE 4/8/9/12<br/>writes merged-*.txt<br/>append → root lists<br/>delete merged"]:::merge
         M13 --> S13["13 · Web crawl<br/>waymore · gau · katana · gospider<br/>url-tools/filter.sh + gf-extract.sh<br/>6 crawl files · check/ · gooutput/"]:::phase
         S13 --> M14["MERGE AGAIN<br/>idempotent<br/>covers skipped 13"]:::merge
         M14 --> S14["14 · High-value<br/>ffuf secrets · admin · backups<br/>root + alive-domains.txt<br/>→ 14-high-value/"]:::phase
-        S14 --> S15["15 · JavaScript<br/>livejslinks → downloadjs<br/>analyzejs · LinkFinder<br/>→ js_files/ + check/js-endpoints*.txt"]:::phase
+        S14 --> S15["15 · JavaScript<br/>livejslinks → downloadjs<br/>analyzejs · LinkFinder<br/>→ js_files/ + check/js-endpoints*.txt"]:::phase --> S16["16 · Vulnerability scan<br/>MANUAL — pipeline skip<br/>nuclei · assets/nuclei.md<br/>→ nuclei-dast-*.txt"]:::manual
     end
 
     RUN --> S1
     S5 --> S6
     S5 -.-> MPORT["OPTIONAL MANUAL — after Step 5<br/>./portscan/portscan.sh -d &lt;domain&gt;<br/>dnmasscan → nmap -sV → brutespray<br/>authorization required"]:::manual
     S10 --> S11
-    S15 --> DONE["DONE — root finals + summary<br/>https-subs.txt · alive-domains.txt · 7 crawl files · JS artifacts<br/>ok / skip / fail per step · failures → recon.log · exit 0"]:::artifact
+    S16 --> DONE["DONE — root finals + summary<br/>https-subs.txt · alive-domains.txt · 7 crawl files · JS artifacts<br/>ok / skip / fail per step · failures → recon.log · exit 0"]:::artifact
 
     style P1 fill:#0b1220,stroke:#334155,stroke-width:1.5px,color:#cbd5e1
     style P2 fill:#0b1220,stroke:#334155,stroke-width:1.5px,color:#cbd5e1
@@ -710,6 +839,7 @@ flowchart TD
 - **Step 13 never dies wholesale.** Each crawl tool, `url-tools/filter.sh`, and `gf-scripts/gf-extract.sh` runs as an independent sub-step — one missing tool skips its slice only. `check/` holds the filter classification (`crawledurls` · `param-urls` · `httpx-raw` · `api-candidates` · `idor-candidates` · `api-param-candidates` · `idor-param-candidates`) plus `gf/gf-*.txt` pattern classes; `gooutput/` holds gospider raw + extracturls intermediates.
 - **The manual branch stays manual.** masscan/nmap/brutespray needs interactive `sudo` and an explicit credential-guessing decision, so it's a deliberate side path off step 5 — never automated in the script.
 - **Step 11 stays manual too.** Directory bruteforce is outside the pipeline — the run finishes with a *skip* row and a pointer to `./bruteforce/dir-bruteforce.sh`, which prompts for URL + wordlist and writes `directories/<host>/`. Choosing when (and how hard) to brute-force stays an explicit decision.
+- **Step 16 stays manual as well.** Vulnerability scanning is outside the pipeline — the run finishes with a *skip* row and points at [`assets/nuclei.md`](assets/nuclei.md). Choosing when (and with which nuclei templates) to scan stays an explicit decision.
 - **Setup is one-time, not per-run.** `./install.sh` is idempotent and `./gf-scripts/sync-gf-patterns.sh` fills `~/.gf` once; re-runs skip what already exists.
 
 ---
@@ -721,7 +851,7 @@ invokes `url-tools/extracturls.sh`, `url-tools/filter.sh`, and `gf-scripts/gf-ex
 Step 15 invokes `js-scripts/js-links.sh`, `js-scripts/downloadjs.py`, `js-scripts/analyzejs.py`, `js-scripts/linkfinder.sh`,
 and `js-scripts/js-endpoints.py`, `install.sh` runs `gf-scripts/sync-gf-patterns.sh`, while
 `bruteforce/dir-bruteforce.sh` and `portscan/portscan.sh` run only when you
-invoke them (steps 11 and the post-Step-5 port workflow are manual):
+invoke them (steps 11, 16, and the post-Step-5 port workflow are manual):
 
 | Script | Usage | Notes |
 |--------|-------|-------|
@@ -736,6 +866,7 @@ invoke them (steps 11 and the post-Step-5 port workflow are manual):
 | `js-scripts/js-endpoints.py` | `python3 js-scripts/js-endpoints.py --input js_files --manifest js_files/manifest.tsv --scope-file js_files/scope.txt` | Per-file LinkFinder, resolves relative/scheme-relative endpoints, writes `linkfinder.tsv` + raw/in-scope check lists. |
 | `gf-scripts/sync-gf-patterns.sh` | `./gf-scripts/sync-gf-patterns.sh` | Copies `gf-patterns/*.json` → `~/.gf` (skips identical, index excluded, prunes **only this repo's** previously-synced files — ownership-aware for shared `~/.gf`). Called by `install.sh`; run standalone after editing patterns. |
 | `bruteforce/dir-bruteforce.sh` | `./bruteforce/dir-bruteforce.sh` (interactive) · `./bruteforce/dir-bruteforce.sh --url <url> --wordlist <path>` | ffuf path discovery — **never auto-run** by the pipeline (step 11 = *skip*). Interactive mode shows a numbered wordlist menu (`Enter` = `common.txt`, or number/name/path); `--list-wordlists` prints it without scanning. Profiles `--profile light\|standard\|deep` + `--ext-profile`, plus `--plan <scan.json>`, `--dry-run`, `--force`, `--report-only`, `--target <domain>` (merges hosts under `directories/<domain>/`; `--fresh-aggregate` truncates it first). Output: `directories/<host>/` (evidence + reports). |
+| `assets/nuclei.md` | commands in [Vulnerability Scan — MANUAL (Step 16)](#vulnerability-scan-manual) | Formatted manual nuclei DAST/CVE/AI command reference — **never auto-run** by the pipeline (step 16 = *skip*). |
 | `dashboard.py` | `./dashboard.py` · `./dashboard.py -d <domain>` | Read-only localhost dashboard (`http://127.0.0.1:8787`). No `-d` → follows the running `swarmrecon.sh` target, else newest `recon/` dir. Shows step status, running tools, artifact counts, disk, live log tail (marks buffered/silent steps); safe alongside a scan, `--once` prints a snapshot. |
 | `portscan/install.sh` | `./portscan/install.sh` | Idempotent setup for the manual port workflow: verifies/installs `nmap`, `masscan`, `dnmasscan` (→ repo root), `brutespray` (→ `~/.local/bin`), and `dig`. Safe to re-run. |
 | `portscan/portscan.sh` | `./portscan/portscan.sh` · `./portscan/portscan.sh -d <domain>` · `./portscan/portscan.sh -f <alive-domains.txt>` | Manual post-Step-5 workflow: `dnmasscan --top-ports 1000` → `nmap -Pn -sV` → optional `brutespray`. No-arg mode auto-detects the newest `recon/*/alive-domains.txt` and copies it to `portscan/alive-domains.txt`; sudo prompts for dnMasscan. Two confirmations (scan + credential testing); `--no-brute`, `--yes`, `--dry-run`, `--max-rate`, `--out`. Output: `recon/<domain>/05b-ports/`. See [`portscan/README.md`](portscan/README.md). |
@@ -784,7 +915,7 @@ reads `~/.gf`, so:
   latest status per step and starts at the first one that is not `ok`
   (falling back to artifact detection when the state file is absent). Earlier
   steps are not re-run and are reported as skipped; the summary still lists all
-  15 rows. A fresh run (no flags) truncates the state file.
+  16 rows. A fresh run (no flags) truncates the state file.
 - **Exit-code semantics**: steps built from informational commands (DNS queries
   that legitimately return NXDOMAIN, `curl` of possibly-absent files) are judged by
   *output existence*, not raw exit codes — that's why some blocks are written as

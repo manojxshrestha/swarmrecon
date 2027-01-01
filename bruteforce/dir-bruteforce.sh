@@ -3,7 +3,7 @@
 #
 # Usage:
 #   ./bruteforce/dir-bruteforce.sh                    Interactive: prompts for
-#                                                     target URL + wordlist path
+#                                                     target URL + wordlist number
 #   ./bruteforce/dir-bruteforce.sh --url <url> --wordlist <f>
 #                                                     Single host scan
 #   ./bruteforce/dir-bruteforce.sh --plan <file> --wordlist <f>
@@ -89,7 +89,7 @@ usage() {
   cat <<EOF
 Usage:
   $0                                Interactive: prompts for target URL and
-                                    wordlist path, then bruteforces
+                                    wordlist number, then bruteforces
   $0 --url <url> --wordlist <f>    Single host scan
   $0 --plan <file> --wordlist <f>  Execute scan plan (JSON)
 
@@ -167,7 +167,7 @@ list_wordlists() {
   done < <(find "$WL_DIR" -maxdepth 1 -type f -printf '%p\n' 2>/dev/null | sort)
 
   if [ ${#WL_MENU_FILES[@]} -eq 0 ]; then
-    log_warn "No directory wordlists in $WL_DIR — enter a full path"
+    log_warn "No directory wordlists found in $WL_DIR"
     return 1
   fi
 
@@ -315,7 +315,7 @@ scan_host() {
   if [ "$FORCE" = "true" ]; then
     rm -rf "$evi_dir"
   fi
-  mkdir -p "$evi_dir"/{200,201,204,301,302,303,307,308,401,403,405,500,502,503}
+  mkdir -p "$evi_dir"
 
   local meta_file="$evi_dir/scan-meta.json"
   local results_file="$evi_dir/results.json"
@@ -577,7 +577,7 @@ PY
 METAEOF
   log_ok "  scan-meta.json written ($total_requests requests, reason: $stopped_reason)"
 
-  # ── Write results.json + per-status files ─────────────────────────
+  # ── Write temporary results.json ──────────────────────────────────
   {
     echo '['
     local first_entry=true
@@ -588,18 +588,6 @@ METAEOF
     done
     echo ']'
   } > "$results_file"
-
-  # Reset per-status JSONL from any prior run (appends would duplicate)
-  find "$evi_dir" -name 'entries.json' -type f -delete 2>/dev/null || true
-
-  # Also write per-status files
-  for entry in "${all_results[@]}" "${ext_results[@]}"; do
-    local status url path
-    status=$(echo "$entry" | python3 -c "import json,sys; print(json.load(sys.stdin).get('status',0))" 2>/dev/null || echo "0")
-    path=$(echo "$entry" | python3 -c "import json,sys; print(json.load(sys.stdin).get('path',''))" 2>/dev/null || echo "")
-    local status_dir="$evi_dir/$status"
-    [ -d "$status_dir" ] && echo "$entry" >> "$status_dir/entries.json"
-  done
 
   log_ok "  Results: $results_file"
 }
@@ -612,16 +600,18 @@ generate_reports() {
 
   local critical_file="$out_dir/critical-exposure.txt"
   local interesting_file="$out_dir/interesting-surface.txt"
-  local summary_file="$out_dir/results-summary.md"
+  local urls_file="$out_dir/urls.txt"
 
   : > "$critical_file"
   : > "$interesting_file"
+  : > "$urls_file"
+  rm -f "$out_dir/results-summary.md"
 
   log_info "Generating reports..."
 
-  # Classify and write critical/interesting
-  # entries.json files are JSONL (one object per line) — parse line-by-line.
-  python3 <<PYEOF 2>/dev/null || log_warn "Report classifier python failed — reports may be incomplete"
+  # Classify and write critical/interesting reports from temporary results JSON.
+  local report_rc=0
+  python3 <<PYEOF 2>/dev/null || report_rc=$?
 import json
 import glob
 import os
@@ -629,20 +619,22 @@ import os
 entries = []
 evi_base = "$evi_base"
 
-# Primary: per-status entries.json (JSONL, written on completed scans)
-for entry_file in sorted(glob.glob(os.path.join(evi_base, "**", "entries.json"), recursive=True)):
+# Primary: merged results.json (written on completed scans)
+results_loaded = False
+results_file = os.path.join(evi_base, "results.json")
+if os.path.exists(results_file):
     try:
-        with open(entry_file) as f:
-            for line in f:
-                line = line.strip()
-                if line:
-                    entries.append(json.loads(line))
+        with open(results_file) as f:
+            data = json.load(f)
+        if isinstance(data, list):
+            entries.extend(data)
+            results_loaded = True
     except (json.JSONDecodeError, FileNotFoundError, OSError):
-        continue
+        pass
 
 # Fallback: raw ffuf result arrays (survives interrupted scans that never
-# wrote per-status files). Only used when entries.json yielded nothing.
-if not entries:
+# wrote results.json). Only used when results.json is missing/unreadable.
+if not results_loaded:
     for ffuf_file in sorted(glob.glob(os.path.join(evi_base, "**", "ffuf-*.json"), recursive=True)) \
                    + sorted(glob.glob(os.path.join(evi_base, "**", "ffuf_*.json"), recursive=True)):
         try:
@@ -697,7 +689,7 @@ fp_dropped_shell = 0
 fp_dropped_waf_block = 0
 critical = []
 interesting = []
-all_lines = []
+urls = []
 seen = set()
 
 for e in entries:
@@ -732,9 +724,8 @@ for e in entries:
         continue
 
     line = f"{url} [{status}] words:{words} lines:{lines} bytes:{length}"
-    all_lines.append(line)
+    urls.append(url)
 
-    import re
     critical_pat = r'\.git/|\.env|heapdump|backup\.zip|backup\.tar|dump\.sql|database\.sql|web\.config|app\.config|settings\.py|\.svn/|\.hg/config|phpinfo\.php|id_rsa|\.aws/credentials|\.npmrc|\.dockercfg|\.env\.production'
     interesting_pat = r'/admin|/graphql|/graphiql|/swagger|/api-docs|/actuator|/manager/html|/jmx-console|/server-status|/server-info|/oauth/|/login|/wp-admin|/wp-login|/api/|/console|\.well-known|/signup|/sign-up|/sign-up_|/signin|/sign-in|/register|/registration|/auth/|/authenticate|/create-account|/forgot-password|/reset-password|/password-reset'
 
@@ -753,51 +744,31 @@ with open("$interesting_file", "w") as f:
     for line in interesting:
         f.write(line + "\n")
 
-# Write summary
-with open("$summary_file", "w") as f:
-    f.write(f"# Directory Bruteforce Results: $domain\n\n")
-    f.write(f"## Summary\n")
-    f.write(f"- Total entries: {len(entries)}\n")
-    f.write(f"- Critical exposures: {len(critical)}\n")
-    f.write(f"- Interesting surface: {len(interesting)}\n")
-    f.write(f"- FP dropped (control-match): {fp_dropped_control}\n")
-    f.write(f"- FP dropped (waf-block-page): {fp_dropped_waf_block}\n")
-    f.write(f"- FP dropped (shell-signature): {fp_dropped_shell}\n")
-    f.write("\n# Evidence format: entries.json files are JSONL — ONE JSON object per\n")
-    f.write("# line (not a single array). Parse line-by-line.\n")
-
-    if critical:
-        f.write(f"\n## Critical Exposures\n")
-        for line in critical:
-            f.write(f"- {line}\n")
-
-    if interesting:
-        f.write(f"\n## Interesting Surface\n")
-        for line in interesting[:20]:
-            f.write(f"- {line}\n")
-        if len(interesting) > 20:
-            f.write(f"- ... and {len(interesting) - 20} more\n")
-
-    if not critical and not interesting:
-        f.write(f"\n## All Findings\n")
-        for line in all_lines[:30]:
-            f.write(f"- {line}\n")
-        if len(all_lines) > 30:
-            f.write(f"- ... and {len(all_lines) - 30} more\n")
-
-    f.write(f"\n## Evidence\n")
-    f.write(f"- Raw: evidence/results.json\n")
-    f.write(f"- Per-status: evidence/<status_code>/entries.json\n")
+with open("$urls_file", "w") as f:
+    for url in sorted(set(urls)):
+        f.write(url + "\n")
 PYEOF
 
+  if [ "$report_rc" -ne 0 ]; then
+    log_warn "Report classifier python failed — reports may be incomplete; raw JSON evidence kept"
+    return 1
+  fi
+
+  # Result JSON is temporary: URLs are now in urls.txt, so clean it up.
+  find "$evi_base" -type f \
+    \( -name 'entries.json' -o -name 'ffuf-*.json' -o -name 'ffuf_*.json' -o -name 'results.json' \) \
+    -delete 2>/dev/null || true
+  # Remove empty per-status directories left by older runs (keep evidence root).
+  find "$evi_base" -mindepth 1 -type d -empty -delete 2>/dev/null || true
+
   log_ok "Reports written: $out_dir/"
+  log_ok "  urls.txt ($(grep -cve '^\s*\(#\|$\)' "$urls_file" 2>/dev/null || true) URLs)"
   log_ok "  critical-exposure.txt ($(grep -cve '^\s*\(#\|$\)' "$critical_file" 2>/dev/null || true) entries)"
   log_ok "  interesting-surface.txt ($(grep -cve '^\s*\(#\|$\)' "$interesting_file" 2>/dev/null || true) entries)"
-  log_ok "  results-summary.md"
 }
 
 # ── Aggregate reports into a target root ─────────────────────────────────
-# Copies interesting-surface.txt, critical-exposure.txt and results-summary.md
+# Copies interesting-surface.txt, critical-exposure.txt and urls.txt
 # from a scanned host's directories/<host>/ folder into directories/<target>/.
 # Multiple hosts merge with "# source: <host>" separators (dup headers skipped).
 aggregate_to_target() {
@@ -814,14 +785,21 @@ aggregate_to_target() {
   # Fresh-aggregate truncation happens once in MAIN before mode dispatch — append only here
 
   local f
-  for f in interesting-surface.txt critical-exposure.txt results-summary.md; do
+  for f in interesting-surface.txt critical-exposure.txt urls.txt; do
     local src="$src_dir/$f"
     local dst="$dst_dir/$f"
     if [ -s "$src" ]; then
       local nlines
       nlines=$(grep -cve '^\s*\(#\|$\)' "$src" 2>/dev/null || true)
       [ -z "$nlines" ] && nlines=0
-      if [ ! -f "$dst" ]; then
+      if [ "$f" = "urls.txt" ]; then
+        # Keep urls.txt a plain URL list (no comment separators).
+        if [ ! -s "$dst" ]; then
+          cp "$src" "$dst" || { log_warn "cp failed — $f not aggregated"; continue; }
+        elif [ "$nlines" -gt 0 ]; then
+          cat "$src" >> "$dst" || { log_warn "append failed — $f not aggregated"; continue; }
+        fi
+      elif [ ! -f "$dst" ]; then
         cp "$src" "$dst" || { log_warn "cp failed — $f not aggregated"; continue; }
       elif [ "$nlines" -gt 0 ]; then
         { echo "# source: ${host_domain}"
@@ -867,44 +845,32 @@ if [ $# -eq 0 ]; then
     [ -z "$URL" ] && echo "(URL required)"
   done
   local_wordlist=""
-  default_wordlist=""
-  if list_wordlists; then
-    default_wordlist="$WL_DIR/common.txt"
-    [ -f "$default_wordlist" ] || default_wordlist="${WL_MENU_FILES[0]}"
+  if ! list_wordlists; then
+    log_err "No bundled wordlists available in $WL_DIR"
+    exit 1
   fi
   wl_choice=""
   while [ -z "$local_wordlist" ]; do
-    if [ -n "$default_wordlist" ]; then
-      read -rp "Wordlist [$(basename "$default_wordlist")] (number/name/path, 'l'=list): " wl_choice \
-        || { echo; log_err "stdin closed"; exit 1; }
-    else
-      read -rp "Wordlist (number/name/path): " wl_choice \
-        || { echo; log_err "stdin closed"; exit 1; }
-    fi
+    read -rp "Wordlist number (1-${#WL_MENU_FILES[@]}, 'l'=list): " wl_choice \
+      || { echo; log_err "stdin closed"; exit 1; }
     case "$wl_choice" in
       l|L|list) list_wordlists; continue ;;
+      '') echo "(number required)"; continue ;;
     esac
-    if [ -z "$wl_choice" ] && [ -n "$default_wordlist" ]; then
-      local_wordlist="$default_wordlist"
-    elif [[ "$wl_choice" =~ ^[0-9]+$ ]]; then
+    if [[ "$wl_choice" =~ ^[0-9]+$ ]]; then
       idx=$((wl_choice - 1))
       if [ "$idx" -ge 0 ] && [ "$idx" -lt ${#WL_MENU_FILES[@]} ]; then
         local_wordlist="${WL_MENU_FILES[$idx]}"
       else
         echo "Invalid number — choose 1-${#WL_MENU_FILES[@]}"
       fi
-    elif [ -f "$wl_choice" ]; then
-      local_wordlist="$wl_choice"
-    elif [ -f "$WL_DIR/$wl_choice" ]; then
-      local_wordlist="$WL_DIR/$wl_choice"
     else
-      echo "Not found: $wl_choice (try a number, a bare name, or a full path)"
-      local_wordlist=""
+      echo "Enter a number from 1-${#WL_MENU_FILES[@]} (or 'l' to list)"
     fi
   done
   MODE="url"
   CUSTOM_WORDLISTS=("$local_wordlist")
-  wl_lines=$(grep -cve '^\s*(#|$)' "$local_wordlist" 2>/dev/null || true)
+  wl_lines=$(grep -cEv '^\s*(#|$)' "$local_wordlist" 2>/dev/null || true)
   MAX_REQ_OVERRIDE="${wl_lines:-0}"
   log_info "Scanning $URL with $local_wordlist ($MAX_REQ_OVERRIDE paths — full run, no budget cap)"
 fi
@@ -940,7 +906,8 @@ if [ "$FRESH_AGGREGATE" = "true" ] && [ -n "${TARGET_DOMAIN:-}" ]; then
   mkdir -p "${DIRBUST_BASE}/${TARGET_DOMAIN}"
   : > "${DIRBUST_BASE}/${TARGET_DOMAIN}/interesting-surface.txt"
   : > "${DIRBUST_BASE}/${TARGET_DOMAIN}/critical-exposure.txt"
-  : > "${DIRBUST_BASE}/${TARGET_DOMAIN}/results-summary.md"
+  : > "${DIRBUST_BASE}/${TARGET_DOMAIN}/urls.txt"
+  rm -f "${DIRBUST_BASE}/${TARGET_DOMAIN}/results-summary.md"
   log_info "Fresh aggregate: truncated directories/${TARGET_DOMAIN} targets"
 fi
 
@@ -1083,12 +1050,18 @@ if [ "$MODE" = "url" ]; then
   # --report-only: regenerate reports from existing evidence, no scan
   if [ "$REPORT_ONLY" = "true" ]; then
     out_dir="${DIRBUST_BASE}/${host_domain}"
-    if [ -d "$out_dir/evidence" ] && { find "$out_dir/evidence" -name 'entries.json' -type f 2>/dev/null | grep -q . || find "$out_dir/evidence" -name 'ffuf-*.json' -o -name 'ffuf_*.json' 2>/dev/null | grep -q .; }; then
+    evidence_found=""
+    if [ -d "$out_dir/evidence" ]; then
+      evidence_found=$(find "$out_dir/evidence" -type f \
+        \( -name 'results.json' -o -name 'entries.json' -o -name 'ffuf-*.json' -o -name 'ffuf_*.json' \) \
+        -print -quit 2>/dev/null || true)
+    fi
+    if [ -n "$evidence_found" ]; then
       log_info "Report-only mode: regenerating reports from existing evidence"
       generate_reports "$host_domain"
       aggregate_to_target "$host_domain"
     else
-      log_err "No evidence found for $host_domain — run a scan first (or --force)"
+      log_err "No raw JSON evidence found for $host_domain — run a scan first (completed scans remove result JSON after extracting urls.txt)"
       exit 1
     fi
     log_ok "dir-bruteforce complete"

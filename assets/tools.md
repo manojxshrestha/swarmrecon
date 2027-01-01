@@ -127,6 +127,8 @@ These packages provide the base runtime and build environment used by
 | `js-scripts/js-endpoints.py` | Resolve and normalize extracted JavaScript endpoints | Step 15 |
 | `bruteforce/dir-bruteforce.sh` | Manual interactive directory bruteforce workflow | Step 11 (manual) |
 | `assets/nuclei.md` | Manual nuclei command reference | Step 16 (manual) |
+| `assets/portscan.md` | Manual port discovery and service brute-forcing command reference | After Step 5 (manual) |
+| `assets/dir-bruteforce.md` | Manual directory bruteforce command reference | Step 11 (manual) |
 | `portscan/portscan.sh` | Manual post-Step-5 port discovery and service brute-forcing workflow | Manual |
 
 ## Installation and Runtime Behaviour

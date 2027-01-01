@@ -144,10 +144,7 @@ dependencies (`git make gcc libpcap-dev`), clones
 ### Stage 1 — dnMasscan
 
 ```bash
-sudo ./dnmasscan recon/<domain>/alive-domains.txt \
-  recon/<domain>/05b-ports/dns.log \
-  --top-ports 1000 \
-  -oG recon/<domain>/05b-ports/masscan.log
+sudo ./dnmasscan recon/<domain>/alive-domains.txt recon/<domain>/05b-ports/dns.log --top-ports 1000 -oG recon/<domain>/05b-ports/masscan.log
 ```
 
 This is the **`--top-ports 1000`** workflow. `dnmasscan` needs root, so the
@@ -162,10 +159,7 @@ to slow the scan down.
 The script extracts unique IPs and open ports, then runs:
 
 ```bash
-nmap -Pn -sV \
-  -iL recon/<domain>/05b-ports/ips.txt \
-  -p "$(cat recon/<domain>/05b-ports/ports.txt)" \
-  -oG recon/<domain>/05b-ports/nmap-scan.gnmap
+nmap -Pn -sV -iL recon/<domain>/05b-ports/ips.txt -p "$(cat recon/<domain>/05b-ports/ports.txt)" -oG recon/<domain>/05b-ports/nmap-scan.gnmap
 ```
 
 `-Pn` is deliberate: masscan already proved those ports are open, so nmap must
@@ -175,10 +169,7 @@ mark it down and skip `-sV`).
 The equivalent inline form is:
 
 ```bash
-nmap -Pn -sV \
-  -iL <(grep -oP 'Host: \K[0-9.]+' masscan.log | sort -u) \
-  -p"$(grep -oP '\d+(?=/open)' masscan.log | sort -u | paste -sd,)" \
-  -oG nmap-scan.gnmap
+nmap -Pn -sV -iL <(grep -oP 'Host: \K[0-9.]+' masscan.log | sort -u) -p"$(grep -oP '\d+(?=/open)' masscan.log | sort -u | paste -sd,)" -oG nmap-scan.gnmap
 ```
 
 The script writes `ips.txt` and `ports.txt` first so the nmap command is easy to
@@ -187,9 +178,7 @@ inspect and rerun.
 ### Stage 3 — brutespray
 
 ```bash
-brutespray \
-  -f recon/<domain>/05b-ports/nmap-scan.gnmap \
-  -o recon/<domain>/05b-ports/scan-results
+brutespray -f recon/<domain>/05b-ports/nmap-scan.gnmap -o recon/<domain>/05b-ports/scan-results
 ```
 
 This is the credential-testing stage. It only runs after the second prompt, or

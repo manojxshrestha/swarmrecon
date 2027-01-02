@@ -555,7 +555,6 @@ MODE=""
 URL=""
 PLAN_FILE=""
 PROFILE="light"
-PROFILE_NUM=1
 PROFILE_EXPLICIT="false"
 MAX_REQ_OVERRIDE=""
 DELAY_MS=50
@@ -609,11 +608,6 @@ if [ $# -eq 0 ]; then
     esac
   done
   PROFILE="$profile_choice"
-  case "$PROFILE" in
-    light) PROFILE_NUM=1 ;;
-    standard) PROFILE_NUM=2 ;;
-    deep) PROFILE_NUM=3 ;;
-  esac
 
   stage_choice=""
   while [ -z "$stage_choice" ]; do
@@ -624,7 +618,7 @@ if [ $# -eq 0 ]; then
       l|L|list) list_stages; stage_choice="" ; continue ;;
       all|ALL) SELECTED_STAGES="all" ;;
       *) 
-        # Validate each token is like N or N.N and matches chosen profile
+        # Validate each token is like N or N.N (any stage, any profile)
         ok=1
         IFS=',' read -ra ST <<< "$stage_choice"
         for t in "${ST[@]}"; do
@@ -633,11 +627,6 @@ if [ $# -eq 0 ]; then
             [1-3]|[1-3].[1-9]) ;;
             *) echo "Invalid stage: $t — use N or N.N (e.g. 1.1, 2.4, 3)"; ok=0 ; continue ;;
           esac
-          # Stage must belong to chosen profile category (1.x/2.x/3.x)
-          case "$t" in
-            "$PROFILE_NUM"|"$PROFILE_NUM".*) ;;
-            *) echo "Stage $t doesn't match profile $PROFILE ($PROFILE_NUM.x) — use $PROFILE_NUM.x stages"; ok=0 ;;
-          esac
         done
         [ "$ok" = "1" ] && SELECTED_STAGES="$stage_choice" || stage_choice=""
         ;;
@@ -645,7 +634,7 @@ if [ $# -eq 0 ]; then
   done
 
   echo ""
-  echo "Profile $PROFILE ($PROFILE_NUM.x stages only)."
+  echo "Profile $PROFILE (budget tier only; stages are independent)."
   echo "Use 'all' to run every stage across all categories."
   if [ "$PROFILE" = "deep" ] && [ "$SELECTED_STAGES" != "all" ]; then
     echo "  [!] Deep profile with partial stages — you may burn budget on limited coverage."
@@ -662,7 +651,7 @@ if [ $# -eq 0 ]; then
     for t in "${AUTH_STAGES[@]}"; do
       t="${t# }"; t="${t% }"
       case "$t" in
-        2.1|2.3|2.5) NEEDS_AUTH="true" ;;
+        2|2.*) NEEDS_AUTH="true" ;;
       esac
     done
   fi
@@ -681,7 +670,7 @@ if [ $# -eq 0 ]; then
     read -rp "${C_CYAN}Auth header B (second account, blank=skip):${C_RESET} " AUTH_B || { echo; log_err "stdin closed"; exit 1; }
     read -rp "${C_CYAN}Admin auth header (privileged, blank=skip):${C_RESET} " AUTH_ADMIN || { echo; log_err "stdin closed"; exit 1; }
   else
-    log_info "Selected stages are discovery-only — skipping auth headers."
+    log_info "Selected stages do not require auth — skipping auth header prompts."
   fi
   MODE="url"
 fi
@@ -690,7 +679,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --url) need_value "$@"; URL="$2"; MODE="url"; shift 2 ;;
     --plan) need_value "$@"; PLAN_FILE="$2"; MODE="plan"; shift 2 ;;
-    --profile) need_value "$@"; PROFILE="$2"; PROFILE_EXPLICIT="true"; case "$2" in light) PROFILE_NUM=1 ;; standard) PROFILE_NUM=2 ;; deep) PROFILE_NUM=3 ;; esac; shift 2 ;;
+    --profile) need_value "$@"; PROFILE="$2"; PROFILE_EXPLICIT="true"; shift 2 ;;
     --wordlist) need_value "$@"; CUSTOM_WORDLISTS+=("$2"); shift 2 ;;
     --endpoint) need_value "$@"; EXTRA_ENDPOINTS+=("$2"); shift 2 ;;
     --endpoint-file) need_value "$@"; ENDPOINT_FILE="$2"; shift 2 ;;

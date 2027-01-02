@@ -25,34 +25,27 @@ logs, evidence, or reports.
 Prompts for `Target URL:`, then a numbered profile menu (`1` light / `2`
 standard / `3` deep, `l` re-lists), then **conditional** auth header prompts:
 
-- **Discovery-only stages (1.x)** — auth prompts are **skipped** entirely; the
-  scan runs unauthenticated.
-- **Auth-requiring stages (2.1 BOLA, 2.3 BOPLA, 2.5 BFLA)** — prompts for
-  account A, account B (BOLA/BFLA cross-account), and admin (BFLA compare).
+- **Discovery-only stages (1.x, 3.x)** — auth prompts are **skipped** entirely;
+  the scan runs unauthenticated.
+- **Auth-capable stages (2.1–2.6)** — prompts for account A, account B
+  (BOLA/BFLA cross-account), and admin (BFLA compare).
 - **`all`** — auth prompts shown (includes all stages).
 
 Auth tokens are typed visibly but **never logged or written to disk** — they are
 redacted from `requests.log`, evidence, and reports. Press Enter to skip each.
 
-Profile numbers select both the request **budget** and the allowed **stage
-category**:
+Profile numbers select only the request **budget** — stages are independent and
+any stage can be run under any profile:
 
-| Profile | Budget | Allowed stages |
-|---------|--------|----------------|
-| `1` light | 400 | `1.x` only |
-| `2` standard | 1,500 | `2.x` only |
-| `3` deep | 5,000 | `3.x` only |
+| Profile | Budget |
+|---------|--------|
+| `1` light | 400 |
+| `2` standard | 1,500 |
+| `3` deep | 5,000 |
 
-`all` runs every stage across all categories for any profile. Entering a stage
-that doesn't match the chosen profile (e.g. `1.1` under profile `2`) is
-rejected with a message like:
-
-```
-Stage 1.1 doesn't match profile standard (2.x) — use 2.x stages
-```
-
-Scripted mode (`--url`, `--plan`) does **not** gate stages by profile — use
-`--stages` to select specific stages there.
+Enter any stage or comma-separated stage list (e.g. `1.1,2.4,3.2`) regardless
+of profile, or `all` for every stage across all categories. Scripted mode
+(`--url`, `--plan`) uses the same stage selection via `--stages`.
 
 ## Scripted mode
 
